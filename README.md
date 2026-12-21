@@ -52,6 +52,7 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | `chronos_benchmark_results.png` | Iteration 1 RMS position error chart (`200 ms` horizon). |
 | `chronos_surface_cued_results.png` | Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
 | `Project_CHRONOS_README_Polished.pdf` | Formatted PDF version of this README with embedded chart. |
+| `chronos_f16_tracker_demo.mp4` | 6-second overlay video of the F-16 axis tracker: native 1080p vs. 36 px filtered angle, live delta error, and PASS / AUTO-GATE state against the 0.4° threshold. |
 
 ---
 
