@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project CHRONOS — Predictive Reality Avionics</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Tailwind Config -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#06090F',
+                        panel: '#0D131F',
+                        cyanGlow: '#00F0FF',
+                        emeraldGlow: '#10B981',
+                        amberGlow: '#F59E0B',
+                        crimsonGlow: '#EF4444',
+                        violetGlow: '#8B5CF6'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #06090F;
+            color: #E2E8F0;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(139, 92, 246, 0.05) 0%, transparent 40%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+        }
+        .hud-border {
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.04) inset;
+        }
+        .hud-glow-text {
+            text-shadow: 0 0 12px rgba(0, 240, 255, 0.5);
+        }
+        .node-active {
+            border-color: #00F0FF !important;
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.25);
+            background: rgba(0, 240, 255, 0.08) !important;
+        }
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #1E293B;
+            border-radius: 9999px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #00F0FF;
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.8);
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -6px;
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Top Navigation / Telemetry Header -->
+    <header class="sticky top-0 z-50 backdrop-blur-md bg-[#06090F]/80 border-b border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-400/40 flex items-center justify-center">
+                    <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <span class="font-bold tracking-wider text-white text-sm sm:text-base">PROJECT CHRONOS</span>
+                        <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 rounded-full">REV 2.5</span>
+                    </div>
+                    <p class="text-[11px] font-mono text-slate-400 uppercase tracking-widest">Latency-Negative Avionics Blueprint</p>
+                </div>
+            </div>
+
+            <!-- Live Status Indicator -->
+            <div class="flex items-center space-x-4 text-xs font-mono">
+                <div class="hidden md:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-slate-300">WDM-QGI: <span class="text-emerald-400 font-semibold">100 Mfps</span></span>
+                </div>
+                <div class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800">
+                    <span class="text-slate-400">NET LATENCY:</span>
+                    <span id="header-latency" class="text-cyan-400 font-bold">-42 ms</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+
+        <!-- Hero Section -->
+        <section class="text-center max-w-3xl mx-auto space-y-4">
+            <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono uppercase tracking-wider">
+                <span>Interactive Research Infographic</span>
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-bold text-white tracking-tight">
+                Breaking the <span class="text-cyan-400 hud-glow-text">200ms</span> Human Barrier
+            </h1>
+            <p class="text-slate-400 text-sm sm:text-base leading-relaxed">
+                Explore how <strong>Project CHRONOS</strong> combines Quantum Ghost Imaging, Thermodynamic Sampling Units (TSUs), and 3D Gaussian Splatting to visually telegraph enemy maneuvers <em>before</em> their airframe physically completes them.
+            </p>
+        </section>
+
+        <!-- SECTION 1: Interactive 3-Layer Signal Pipeline -->
+        <section class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+                        <span class="font-mono text-cyan-400 text-sm">01 /</span> Signal Processing Pipeline
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400">Select any layer below to inspect its underlying technology, bottlenecks solved, and hardware stack.</p>
+                </div>
+                <span class="text-[11px] font-mono text-slate-500">CLICK A NODE TO INSPECT</span>
+            </div>
+
+            <!-- Pipeline Flow Nodes -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
+                <!-- Node 1 -->
+                <button onclick="selectLayer('input')" id="node-input" class="node-active text-left p-5 rounded-xl bg-panel border border-slate-800 hover:border-cyan-500/50 transition-all duration-200 relative group">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">INPUT LAYER</span>
+                        <span class="font-mono text-xs text-slate-400">10 ns Exposure</span>
+                    </div>
+                    <h3 class="text-white font-semibold text-base mb-1 group-hover:text-cyan-300 transition-colors">WDM Quantum Ghost Imaging</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Entangled photon pairs bypass RF stealth and obscurants at 100 Mega-frames/sec.</p>
+                </button>
+
+                <!-- Node 2 -->
+                <button onclick="selectLayer('process')" id="node-process" class="text-left p-5 rounded-xl bg-panel border border-slate-800 hover:border-violet-500/50 transition-all duration-200 relative group">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-violet-500/10 text-violet-300 border border-violet-500/20">PROCESSING LAYER</span>
+                        <span class="font-mono text-xs text-slate-400">t + 100 ms</span>
+                    </div>
+                    <h3 class="text-white font-semibold text-base mb-1 group-hover:text-violet-300 transition-colors">Thermodynamic Stochastic Units</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Ising-based MPPI path sampling on thermal noise (Extropic XTR-0 / thrml).</p>
+                </button>
+
+                <!-- Node 3 -->
+                <button onclick="selectLayer('visual')" id="node-visual" class="text-left p-5 rounded-xl bg-panel border border-slate-800 hover:border-emerald-500/50 transition-all duration-200 relative group">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">VISUALIZATION LAYER</span>
+                        <span class="font-mono text-xs text-slate-400">SplineGS + VEM</span>
+                    </div>
+                    <h3 class="text-white font-semibold text-base mb-1 group-hover:text-emerald-300 transition-colors">3D Gaussian Splatting & EVM</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Motion-adaptive splines magnify probability flux and control-surface micro-shifts.</p>
+                </button>
+            </div>
+
+            <!-- Dynamic Layer Detail Panel -->
+            <div id="layer-detail-panel" class="p-6 rounded-xl bg-panel hud-border grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div class="lg:col-span-2 space-y-4">
+                    <div class="flex items-center space-x-3">
+                        <span id="detail-badge" class="px-2.5 py-1 rounded text-[11px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 uppercase">Layer 1: Sensing</span>
+                        <h3 id="detail-title" class="text-xl font-bold text-white">Wavelength-Division Multiplexed QGI</h3>
+                    </div>
+                    <p id="detail-desc" class="text-sm text-slate-300 leading-relaxed"></p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                        <div class="p-3.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                            <span class="block text-[10px] font-mono text-amber-400 uppercase mb-1">Bottleneck Solved</span>
+                            <p id="detail-bottleneck" class="text-xs text-slate-300"></p>
+                        </div>
+                        <div class="p-3.5 rounded-lg bg-slate-900/70 border border-slate-800">
+                            <span class="block text-[10px] font-mono text-emerald-400 uppercase mb-1">Key Breakthrough / Stack</span>
+                            <p id="detail-breakthrough" class="text-xs text-slate-300"></p>
+                        </div>
+                    </div>
+                </div>
+                <!-- Mini Spec Card -->
+                <div class="p-4 rounded-lg bg-[#06090F] border border-slate-800 space-y-3">
+                    <h4 class="text-xs font-mono text-slate-400 uppercase tracking-wider border-b border-slate-800 pb-2">Telemetry Benchmarks</h4>
+                    <div id="detail-metrics" class="space-y-2.5 text-xs font-mono"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: Interactive Live Simulation (TSU + SplineGS + Biometric EVM) -->
+        <section class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+                        <span class="font-mono text-cyan-400 text-sm">02 /</span> Predictive Reality Sandbox
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400">Adjust the controls below to experience how <strong>SplineGS magnification</strong> and <strong>Pilot Biometric EVM throttling</strong> interact in real time.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Interactive Canvas Viewport -->
+                <div class="lg:col-span-8 rounded-xl bg-panel hud-border overflow-hidden flex flex-col">
+                    <div class="px-4 py-2.5 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono">
+                        <div class="flex items-center space-x-2">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                            <span class="text-slate-300">HUD VIEWPORT: <span class="text-cyan-400">SPLINE-GS RADIANCE FIELD</span></span>
+                        </div>
+                        <span id="hud-mode-label" class="text-emerald-400">FULL TELEMETRY ACTIVE</span>
+                    </div>
+                    <div class="relative h-72 sm:h-96 w-full bg-[#04070D]">
+                        <canvas id="simCanvas"></canvas>
+                        <!-- Corner HUD Brackets Overlay -->
+                        <div class="pointer-events-none absolute inset-4 border border-cyan-500/10 rounded-lg"></div>
+                        <div class="pointer-events-none absolute bottom-3 left-4 right-4 flex justify-between items-end text-[10px] font-mono text-slate-400">
+                            <div>
+                                <span class="text-cyan-400">●</span> REAL TARGET (t = 0ms) &nbsp;&nbsp;
+                                <span class="text-violet-400">●</span> TSU PREDICTION (t + 100ms)
+                            </div>
+                            <div id="hud-particles-readout" class="text-slate-300">SPLATS: 100%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive Controls Panel -->
+                <div class="lg:col-span-4 p-5 rounded-xl bg-panel border border-slate-800 flex flex-col justify-between space-y-6">
+                    <div class="space-y-5">
+                        <!-- Control 1: Volumetric Eulerian Magnification -->
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-xs">
+                                <label for="slider-mag" class="font-medium text-slate-200">VEM Motion Magnification</label>
+                                <span id="val-mag" class="font-mono text-cyan-400">2.5x</span>
+                            </div>
+                            <input type="range" id="slider-mag" min="1" max="6" step="0.5" value="2.5" class="w-full">
+                            <p class="text-[11px] text-slate-400">Amplifies subtle predicted control-surface shifts (ailerons/rudders) and probability flux clouds.</p>
+                        </div>
+
+                        <!-- Control 2: TSU Thermal Noise / Exploration -->
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-xs">
+                                <label for="slider-temp" class="font-medium text-slate-200">TSU Boltzmann Temp (Entropy)</label>
+                                <span id="val-temp" class="font-mono text-violet-400">0.40</span>
+                            </div>
+                            <input type="range" id="slider-temp" min="0.1" max="1.0" step="0.05" value="0.40" class="w-full">
+                            <p class="text-[11px] text-slate-400">Controls stochastic exploration width for the Ising-based MPPI future-state trajectories.</p>
+                        </div>
+
+                        <!-- Control 3: Pilot Cognitive Load (Biometric EVM) -->
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-xs">
+                                <label for="slider-stress" class="font-medium text-slate-200">Pilot Cognitive Stress (HRV/EVM)</label>
+                                <span id="val-stress" class="font-mono text-amber-400">35%</span>
+                            </div>
+                            <input type="range" id="slider-stress" min="10" max="100" step="5" value="35" class="w-full">
+                            <p class="text-[11px] text-slate-400">Passive EVM tracks pilot pulse & micro-expressions to automatically declutter UI density under high stress.</p>
+                        </div>
+                    </div>
+
+                    <!-- Adaptive HMI Status Card -->
+                    <div id="hmi-status-box" class="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 space-y-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-mono uppercase tracking-wider text-emerald-400">Adaptive HMI Output</span>
+                            <span id="hmi-bpm" class="text-xs font-mono font-bold text-white">78 BPM</span>
+                        </div>
+                        <p id="hmi-advice" class="text-xs text-slate-300">Optimal cognitive bandwidth. Full 3DGS radiance field & secondary vector splats rendered.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3: OODA Loop Gap Comparison -->
+        <section class="p-6 rounded-xl bg-panel border border-slate-800 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+                        <span class="font-mono text-cyan-400 text-sm">03 /</span> Latency Contrast: Current Sensing vs. Human vs. CHRONOS
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400">Even with an instantaneous display, human biology introduces an unavoidable ~200ms lag—compounded heavily by legacy radar and target-ID pipelines.</p>
+                </div>
+            </div>
+
+            <!-- 3-Card Contrast Breakdown -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Card 1: Current Way Targets Are Identified -->
+                <div class="p-4 rounded-xl bg-[#06090F] border border-rose-500/30 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/10 text-rose-400 border border-rose-500/30 uppercase">Legacy Stack</span>
+                        <span class="font-mono text-sm font-bold text-rose-400">~450–800 ms</span>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Current Target Identification</h3>
+                    <ul class="space-y-2 text-xs text-slate-400">
+                        <li class="flex justify-between">
+                            <span>Radar/EO-IR Scan & Sweep</span>
+                            <span class="font-mono text-slate-300">100–250 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>Track Correlation & IFF Query</span>
+                            <span class="font-mono text-slate-300">100–200 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>Display Refresh + Human Loop</span>
+                            <span class="font-mono text-rose-300">+250–350 ms</span>
+                        </li>
+                    </ul>
+                    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+                        By the time a pilot sees a confirmed threat box, a Mach 2 target has already traveled <strong class="text-slate-300">~300–550 meters</strong>.
+                    </p>
+                </div>
+
+                <!-- Card 2: Baseline Human Latency Only -->
+                <div class="p-4 rounded-xl bg-[#06090F] border border-amber-500/30 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30 uppercase">Biological Floor</span>
+                        <span class="font-mono text-sm font-bold text-amber-400">~200–250 ms</span>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Human Latency Alone</h3>
+                    <ul class="space-y-2 text-xs text-slate-400">
+                        <li class="flex justify-between">
+                            <span>Retina → Visual Cortex</span>
+                            <span class="font-mono text-slate-300">40–60 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>Cognitive Recognition</span>
+                            <span class="font-mono text-slate-300">90–110 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>Motor Nerve → Stick Input</span>
+                            <span class="font-mono text-amber-300">70–80 ms</span>
+                        </li>
+                    </ul>
+                    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+                        Even if sensors had <strong class="text-slate-300">0 ms delay</strong>, human neurology prevents reacting inside a 200ms combat window.
+                    </p>
+                </div>
+
+                <!-- Card 3: Project CHRONOS -->
+                <div class="p-4 rounded-xl bg-[#06090F] border border-cyan-500/40 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 uppercase">CHRONOS Target</span>
+                        <span class="font-mono text-sm font-bold text-emerald-400">t - 42 ms</span>
+                    </div>
+                    <h3 class="text-sm font-semibold text-white">Predictive Reality Pipeline</h3>
+                    <ul class="space-y-2 text-xs text-slate-400">
+                        <li class="flex justify-between">
+                            <span>WDM-QGI Entangled Capture</span>
+                            <span class="font-mono text-cyan-300">0.00001 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>TSU Ising-MPPI Horizon</span>
+                            <span class="font-mono text-violet-300">t + 100 ms</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>SplineGS + VEM Telegraphing</span>
+                            <span class="font-mono text-emerald-300">Bypasses Lag</span>
+                        </li>
+                    </ul>
+                    <p class="text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+                        Projects amplified future maneuvers early enough to give the human brain back its <strong class="text-cyan-300">200ms reaction window</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Visual Timeline Bars -->
+            <div class="space-y-4 pt-2">
+                <!-- Legacy Target ID Bar -->
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs font-mono">
+                        <span class="text-slate-300">1. Current Target Identification + Pilot</span>
+                        <span class="text-rose-400">+550 ms (Severe Reactive Lag)</span>
+                    </div>
+                    <div class="h-8 w-full bg-slate-900 rounded-lg overflow-hidden flex text-[10px] font-mono font-bold">
+                        <div class="bg-slate-600 flex items-center justify-center text-white border-r border-slate-800" style="width: 28%">SCAN / EO-IR</div>
+                        <div class="bg-slate-500 flex items-center justify-center text-white border-r border-slate-800" style="width: 24%">TRACK / IFF</div>
+                        <div class="bg-amber-600/80 flex items-center justify-center text-white border-r border-slate-800" style="width: 18%">HUD</div>
+                        <div class="bg-rose-600 flex items-center justify-center text-white" style="width: 30%">HUMAN (~200ms)</div>
+                    </div>
+                </div>
+
+                <!-- Human Only Bar -->
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs font-mono">
+                        <span class="text-slate-300">2. Baseline Human Biology Only (0ms Sensor)</span>
+                        <span class="text-amber-400">+200 ms (Biological Limit)</span>
+                    </div>
+                    <div class="h-8 w-full bg-slate-900 rounded-lg overflow-hidden flex text-[10px] font-mono font-bold">
+                        <div class="bg-amber-500/30 text-amber-200 border-r border-amber-500/40 flex items-center justify-center" style="width: 11%">OPTIC</div>
+                        <div class="bg-amber-500/50 text-amber-100 border-r border-amber-500/40 flex items-center justify-center" style="width: 16%">COGNITION</div>
+                        <div class="bg-amber-600 text-white flex items-center justify-center" style="width: 13%">MOTOR</div>
+                        <div class="flex-1 flex items-center px-3 text-slate-500 font-normal">← 350ms faster than legacy, yet still behind real-time physics</div>
+                    </div>
+                </div>
+
+                <!-- Project CHRONOS Bar -->
+                <div class="space-y-1.5">
+                    <div class="flex justify-between text-xs font-mono">
+                        <span class="text-cyan-300 font-semibold">3. Project CHRONOS Pipeline</span>
+                        <span class="text-emerald-400">t - 42 ms (Latency-Negative Window)</span>
+                    </div>
+                    <div class="h-8 w-full bg-slate-900 rounded-lg overflow-hidden flex text-[10px] font-mono font-bold border border-cyan-500/30">
+                        <div class="bg-cyan-500/30 text-cyan-200 border-r border-cyan-400/40 flex items-center justify-center px-1" style="width: 8%">QGI</div>
+                        <div class="bg-violet-500/40 text-violet-100 border-r border-violet-400/40 flex items-center justify-center px-1" style="width: 10%">TSU</div>
+                        <div class="bg-emerald-500/40 text-emerald-100 border-r border-emerald-400/40 flex items-center justify-center px-1" style="width: 14%">SplineGS</div>
+                        <div class="bg-cyan-500/10 text-cyan-300 flex items-center justify-center flex-1">
+                            ✦ PREDICTIVE ADVANTAGE: PILOT ACTS BEFORE PHYSICAL MANIFESTATION
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4: Live Side-by-Side Interception Scenario -->
+        <section class="p-6 rounded-xl bg-panel hud-border space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+                        <span class="font-mono text-cyan-400 text-sm">04 /</span> Live Interception Scenario Comparison
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-400">Watch a Mach 2 evasive break maneuver in real time. Compare a <strong class="text-rose-400">Legacy Reactive System</strong> against <strong class="text-cyan-400">Project CHRONOS</strong>.</p>
+                </div>
+                <button id="btn-run-intercept" onclick="startInterceptScenario()" class="px-5 py-2.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 font-mono text-xs font-bold tracking-wider uppercase transition-all shadow-[0_0_15px_rgba(0,240,255,0.2)] active:scale-95">
+                    ▶ Launch Intercept Simulation
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <!-- Left: WITHOUT Project CHRONOS -->
+                <div class="rounded-xl bg-[#04070D] border border-rose-500/30 overflow-hidden flex flex-col">
+                    <div class="px-4 py-2 bg-rose-500/10 border-b border-rose-500/20 flex items-center justify-between text-[11px] font-mono">
+                        <span class="text-rose-300 font-bold">WITHOUT CHRONOS (LEGACY + HUMAN)</span>
+                        <span id="status-legacy" class="text-slate-400">STANDBY</span>
+                    </div>
+                    <div class="relative h-56 w-full">
+                        <canvas id="canvasLegacy"></canvas>
+                    </div>
+                    <div class="px-4 py-2.5 bg-slate-900/60 border-t border-slate-800/80 flex justify-between text-[11px] font-mono">
+                        <span class="text-slate-400">Reaction Delay: <strong class="text-rose-400">+550 ms</strong></span>
+                        <span id="acc-legacy" class="text-slate-400">Result: <strong class="text-slate-200">--</strong></span>
+                    </div>
+                </div>
+
+                <!-- Right: WITH Project CHRONOS -->
+                <div class="rounded-xl bg-[#04070D] border border-cyan-500/40 overflow-hidden flex flex-col">
+                    <div class="px-4 py-2 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between text-[11px] font-mono">
+                        <span class="text-cyan-300 font-bold">WITH CHRONOS (PREDICTIVE REALITY)</span>
+                        <span id="status-chronos" class="text-slate-400">STANDBY</span>
+                    </div>
+                    <div class="relative h-56 w-full">
+                        <canvas id="canvasChronos"></canvas>
+                    </div>
+                    <div class="px-4 py-2.5 bg-slate-900/60 border-t border-slate-800/80 flex justify-between text-[11px] font-mono">
+                        <span class="text-slate-400">Reaction Lead: <strong class="text-emerald-400">t - 42 ms</strong></span>
+                        <span id="acc-chronos" class="text-slate-400">Result: <strong class="text-slate-200">--</strong></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 5: Emerging Technologies to Make CHRONOS Real -->
+        <section class="space-y-4 pb-8">
+            <div>
+                <h2 class="text-lg sm:text-xl font-semibold text-white flex items-center gap-2">
+                    <span class="font-mono text-cyan-400 text-sm">05 /</span> Emerging Tech Roadmap to Reality
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-400">Key complementary breakthroughs beyond the core paper that accelerate field deployment.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-4 rounded-xl bg-panel border border-slate-800 hover:border-cyan-500/40 transition-colors space-y-2">
+                    <span class="text-[10px] font-mono text-cyan-400 uppercase tracking-wider">Optical Interconnects</span>
+                    <h3 class="text-sm font-semibold text-white">Photonic Neural Fabrics</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Zero-conversion silicon photonics links the WDM-QGI sensor directly to TSU inputs at the speed of light without ADC bottlenecks.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-panel border border-slate-800 hover:border-violet-500/40 transition-colors space-y-2">
+                    <span class="text-[10px] font-mono text-violet-400 uppercase tracking-wider">Sensing Hardware</span>
+                    <h3 class="text-sm font-semibold text-white">Neuromorphic Event Cameras</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Asynchronous pixel arrays fire only on brightness changes, providing microsecond motion triggers to cross-check QGI frames.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-panel border border-slate-800 hover:border-emerald-500/40 transition-colors space-y-2">
+                    <span class="text-[10px] font-mono text-emerald-400 uppercase tracking-wider">Bio-Integration</span>
+                    <h3 class="text-sm font-semibold text-white">Closed-Loop EEG / BCIs</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Combining passive EVM with non-invasive motor-cortex decoding bypasses muscular movement delays during high-G maneuvers.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-panel border border-slate-800 hover:border-amber-500/40 transition-colors space-y-2">
+                    <span class="text-[10px] font-mono text-amber-400 uppercase tracking-wider">Software / AI</span>
+                    <h3 class="text-sm font-semibold text-white">Physics-Informed 3DGS</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Embedding aerodynamic Navier-Stokes constraints directly into SplineGS prevents physically impossible hallucinated flight paths.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 py-6 text-center text-xs font-mono text-slate-500">
+        Project CHRONOS Interactive Blueprint • Synthesized from Quantum Ghost Imaging, Thermodynamic Computing & SplineGS Research
+    </footer>
+
+    <script>
+        // --- 1. Interactive Pipeline Layer Data ---
+        const layers = {
+            input: {
+                badge: 'Layer 1: Sensing',
+                badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+                title: 'Wavelength-Division Multiplexed QGI',
+                desc: 'Standard entangled Quantum Ghost Imaging (QGI) can see through smoke, fog, and RF stealth, but traditional integration times are too slow for hypersonic combat. By multiplexing entangled photon pairs across multiple wavelengths (WDM), CHRONOS drops exposure times to 10 nanoseconds—achieving 100 Mega-frames per second of noise-resistant ground truth telemetry.',
+                bottleneck: 'Slow photon-counting frame rates in conventional entangled QGI systems.',
+                breakthrough: 'Wavelength-Division Multiplexing (WDM) + SPAD arrays enabling instantaneous parallel frame capture.',
+                metrics: [
+                    { label: 'Exposure Time', value: '10 ns', color: 'text-cyan-400' },
+                    { label: 'Effective Frame Rate', value: '100 Mfps', color: 'text-emerald-400' },
+                    { label: 'Stealth Countermeasure', value: 'Entangled Pairs', color: 'text-white' },
+                    { label: 'Output Format', value: 'Raw Telemetry', color: 'text-slate-300' }
+                ]
+            },
+            process: {
+                badge: 'Layer 2: Compute',
+                badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+                title: 'Thermodynamic Stochastic Modeling (TSU)',
+                desc: 'Deterministic CPUs/GPUs choke on real-time volumetric Monte Carlo simulations. Thermodynamic Sampling Units (TSUs) harness natural thermal fluctuation as a computational resource to flip millions of probabilistic bits in parallel. Mapping trajectory prediction onto an Ising machine formulation lets the system sample Boltzmann distributions for optimal future-state modeling at t+100ms.',
+                bottleneck: 'Exponential compute cost of deterministic Monte Carlo path exploration within 200ms.',
+                breakthrough: 'Ising-based MPPI control validated in Python (`thrml`) and targeted for hybrid platforms like Extropic XTR-0 + FPGA.',
+                metrics: [
+                    { label: 'Compute Paradigm', value: 'Thermodynamic', color: 'text-violet-400' },
+                    { label: 'Algorithm', value: 'Ising-MPPI', color: 'text-cyan-400' },
+                    { label: 'Prediction Horizon', value: 't + 100 ms', color: 'text-emerald-400' },
+                    { label: 'Target Hardware', value: 'XTR-0 / FPGA', color: 'text-amber-400' }
+                ]
+            },
+            visual: {
+                badge: 'Layer 3: HMI',
+                badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+                title: 'SplineGS & Volumetric Eulerian Magnification',
+                desc: 'Dense 3D voxel grids throttle rendering engines and erase the latency gains from the TSU. CHRONOS pivots to Spline-based Dynamic 3D Gaussian Splatting (SplineGS) using motion-adaptive splines. Volumetric Eulerian Magnification (VEM) amplifies subtle control-surface shifts directly inside the radiance field, while passive EVM monitors pilot stress to auto-throttle UI clutter.',
+                bottleneck: 'Severe memory bandwidth and compute overhead of 3D Riesz pyramids on rigid voxel grids.',
+                breakthrough: 'COLMAP-free SplineGS radiance fields paired with real-time biometric UI adaptation.',
+                metrics: [
+                    { label: 'Representation', value: 'Dynamic 3DGS', color: 'text-emerald-400' },
+                    { label: 'Amplification', value: 'Volumetric EVM', color: 'text-cyan-400' },
+                    { label: 'Biometric Loop', value: 'Passive Pulse/Stress', color: 'text-amber-400' },
+                    { label: 'UI Mode', value: 'Adaptive Throttle', color: 'text-white' }
+                ]
+            }
+        };
+
+        function selectLayer(key) {
+            const data = layers[key];
+            if (!data) return;
+
+            // Update active styling on nodes
+            ['input', 'process', 'visual'].forEach(k => {
+                const el = document.getElementById(`node-${k}`);
+                el.classList.remove('node-active');
+            });
+            document.getElementById(`node-${key}`).classList.add('node-active');
+
+            // Update detail panel
+            const badge = document.getElementById('detail-badge');
+            badge.className = `px-2.5 py-1 rounded text-[11px] font-mono border uppercase ${data.badgeClass}`;
+            badge.textContent = data.badge;
+
+            document.getElementById('detail-title').textContent = data.title;
+            document.getElementById('detail-desc').textContent = data.desc;
+            document.getElementById('detail-bottleneck').textContent = data.bottleneck;
+            document.getElementById('detail-breakthrough').textContent = data.breakthrough;
+
+            const metricsContainer = document.getElementById('detail-metrics');
+            metricsContainer.innerHTML = data.metrics.map(m => `
+                <div class="flex justify-between items-center py-1 border-b border-slate-800/60 last:border-0">
+                    <span class="text-slate-400">${m.label}</span>
+                    <span class="${m.color} font-semibold">${m.value}</span>
+                </div>
+            `).join('');
+        }
+
+        // Initialize Layer 1
+        selectLayer('input');
+
+        // --- 2. Interactive Canvas Simulation ---
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const sliderMag = document.getElementById('slider-mag');
+        const sliderTemp = document.getElementById('slider-temp');
+        const sliderStress = document.getElementById('slider-stress');
+
+        const valMag = document.getElementById('val-mag');
+        const valTemp = document.getElementById('val-temp');
+        const valStress = document.getElementById('val-stress');
+        const hmiStatusBox = document.getElementById('hmi-status-box');
+        const hmiBpm = document.getElementById('hmi-bpm');
+        const hmiAdvice = document.getElementById('hmi-advice');
+        const hudModeLabel = document.getElementById('hud-mode-label');
+        const hudParticlesReadout = document.getElementById('hud-particles-readout');
+        const headerLatency = document.getElementById('header-latency');
+
+        // Side-by-Side Interception Canvases (declared before resizeCanvas)
+        const cLegacy = document.getElementById('canvasLegacy');
+        const ctxL = cLegacy.getContext('2d');
+        const cChronos = document.getElementById('canvasChronos');
+        const ctxC = cChronos.getContext('2d');
+
+        function resizeCanvas() {
+            const parent = canvas.parentElement;
+            canvas.width = parent.clientWidth * window.devicePixelRatio;
+            canvas.height = parent.clientHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            resizeInterceptCanvases();
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Update UI readouts on slider change
+        function updateUIReadouts() {
+            const mag = parseFloat(sliderMag.value);
+            const temp = parseFloat(sliderTemp.value);
+            const stress = parseInt(sliderStress.value);
+
+            valMag.textContent = mag.toFixed(1) + 'x';
+            valTemp.textContent = temp.toFixed(2);
+            valStress.textContent = stress + '%';
+
+            const bpm = Math.round(62 + (stress * 0.95));
+            hmiBpm.textContent = bpm + ' BPM';
+
+            // Simulated adaptive latency shift based on magnification
+            const netLatency = Math.round(-25 - (mag * 7) + (stress * 0.25));
+            headerLatency.textContent = `${netLatency} ms`;
+
+            const splatDensity = Math.max(20, 100 - Math.floor((stress - 20) * 0.9));
+            hudParticlesReadout.textContent = `SPLATS: ${splatDensity}%`;
+
+            if (stress < 50) {
+                hmiStatusBox.className = 'p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 space-y-1';
+                hmiAdvice.textContent = 'Optimal cognitive bandwidth. Full 3DGS radiance field & secondary vector splats rendered.';
+                hudModeLabel.textContent = 'FULL TELEMETRY ACTIVE';
+                hudModeLabel.className = 'text-emerald-400';
+            } else if (stress < 80) {
+                hmiStatusBox.className = 'p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-1';
+                hmiAdvice.textContent = 'Elevated workload detected via EVM. Throttling peripheral Gaussian splats to preserve focus.';
+                hudModeLabel.textContent = 'ADAPTIVE THROTTLE (MED)';
+                hudModeLabel.className = 'text-amber-400';
+            } else {
+                hmiStatusBox.className = 'p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/30 space-y-1';
+                hmiAdvice.textContent = 'Critical cognitive load! Decluttered HUD: showing only primary threat vector & magnified lead.';
+                hudModeLabel.textContent = 'EMERGENCY DECLUTTER';
+                hudModeLabel.className = 'text-rose-400';
+            }
+        }
+
+        [sliderMag, sliderTemp, sliderStress].forEach(s => s.addEventListener('input', updateUIReadouts));
+        updateUIReadouts();
+
+        // Pre-generate stochastic splat offsets for TSU cloud
+        const numSplats = 65;
+        const splats = Array.from({ length: numSplats }, () => ({
+            angleOffset: (Math.random() - 0.5) * 2,
+            distOffset: (Math.random() - 0.5) * 2,
+            radius: 3 + Math.random() * 14,
+            phase: Math.random() * Math.PI * 2
+        }));
+
+        let t = 0;
+        function drawSimulation() {
+            const w = canvas.parentElement.clientWidth;
+            const h = canvas.parentElement.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            const mag = parseFloat(sliderMag.value);
+            const temp = parseFloat(sliderTemp.value);
+            const stress = parseInt(sliderStress.value);
+
+            // Subtle radar grid
+            ctx.strokeStyle = 'rgba(0, 240, 255, 0.06)';
+            ctx.lineWidth = 1;
+            const step = 48;
+            for (let x = 0; x < w; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            }
+            for (let y = 0; y < h; y += step) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            // Base aircraft path (smooth figure-8 / evasive weave)
+            const centerX = w * 0.42;
+            const centerY = h * 0.5;
+            const targetX = centerX + Math.sin(t * 0.9) * (w * 0.14);
+            const targetY = centerY + Math.sin(t * 1.8) * (h * 0.18);
+
+            // Velocity / micro-movement vector
+            const vx = Math.cos(t * 0.9) * (w * 0.14) * 0.9;
+            const vy = Math.cos(t * 1.8) * (h * 0.18) * 1.8;
+
+            // Predicted t+100ms center scaled by VEM Magnification
+            const predX = targetX + (vx * 0.18 * mag);
+            const predY = targetY + (vy * 0.18 * mag);
+
+            // Draw spline trajectory connecting real target to predicted cloud
+            ctx.beginPath();
+            ctx.moveTo(targetX, targetY);
+            ctx.quadraticCurveTo(
+                targetX + vx * 0.1 * mag,
+                targetY + vy * 0.05 * mag,
+                predX,
+                predY
+            );
+            ctx.strokeStyle = 'rgba(139, 92, 246, 0.65)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Determine how many splats to show based on pilot stress (Biometric EVM throttle)
+            const activeSplats = Math.min(numSplats, Math.floor(numSplats * Math.max(0.15, 1 - (stress - 15) / 100)));
+
+            // Draw 3D Gaussian Splatting probability cloud around predicted position
+            for (let i = 0; i < activeSplats; i++) {
+                const s = splats[i];
+                const wobble = Math.sin(t * 3 + s.phase) * 6 * temp;
+                const sx = predX + s.angleOffset * 55 * temp + wobble;
+                const sy = predY + s.distOffset * 45 * temp + Math.cos(t * 2.5 + s.phase) * 5 * temp;
+                const r = s.radius * (0.7 + temp * 0.6);
+
+                const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+                grad.addColorStop(0, 'rgba(139, 92, 246, 0.35)');
+                grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.12)');
+                grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Draw predicted target reticle (t+100ms)
+            ctx.strokeStyle = '#8B5CF6';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(predX, predY, 16, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#C4B5FD';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('t+100ms PRED', predX + 20, predY + 4);
+
+            // Draw Real Target Airframe Icon (t=0ms)
+            const angle = Math.atan2(vy, vx);
+            ctx.save();
+            ctx.translate(targetX, targetY);
+            ctx.rotate(angle);
+
+            // Glow under jet
+            ctx.shadowColor = '#00F0FF';
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = '#00F0FF';
+            ctx.beginPath();
+            ctx.moveTo(14, 0);
+            ctx.lineTo(-10, -10);
+            ctx.lineTo(-6, 0);
+            ctx.lineTo(-10, 10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Magnified aileron micro-deflection indicator
+            const aileronColor = mag > 3 ? '#F59E0B' : '#10B981';
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = aileronColor;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-8, -9);
+            ctx.lineTo(-12 - mag * 1.4, -12 - Math.sin(t * 6) * mag * 1.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-8, 9);
+            ctx.lineTo(-12 - mag * 1.4, 12 + Math.sin(t * 6) * mag * 1.5);
+            ctx.stroke();
+
+            ctx.restore();
+
+            ctx.fillStyle = '#67E8F9';
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillText('TARGET (t=0)', targetX - 28, targetY - 22);
+
+            t += 0.016;
+            requestAnimationFrame(drawSimulation);
+        }
+
+        // --- 3. Side-by-Side Interception Scenario ---
+        function resizeInterceptCanvases() {
+            [cLegacy, cChronos].forEach(c => {
+                if (!c || !c.parentElement) return;
+                c.width = c.parentElement.clientWidth * window.devicePixelRatio;
+                c.height = c.parentElement.clientHeight * window.devicePixelRatio;
+                const context = c.getContext('2d');
+                context.setTransform(window.devicePixelRatio, window.devicePixelRatio, 0, 0, 0);
+            });
+        }
+
+        let scenarioActive = false;
+        let scenarioTime = 0;
+        let legacyResult = null;
+        let chronosResult = null;
+
+        function getTargetPos(time, w, h) {
+            // Moves left-to-right, then executes a sharp upward evasive break at t = 0.35
+            const x = w * 0.12 + time * (w * 0.78);
+            const breakAmount = time > 0.35 ? Math.pow((time - 0.35) / 0.65, 1.8) * (h * 0.45) : 0;
+            const y = h * 0.68 - breakAmount;
+            return { x, y };
+        }
+
+        function startInterceptScenario() {
+            scenarioTime = 0;
+            scenarioActive = true;
+            legacyResult = null;
+            chronosResult = null;
+            document.getElementById('status-legacy').textContent = 'TRACKING DELAY...';
+            document.getElementById('status-legacy').className = 'text-amber-400';
+            document.getElementById('status-chronos').textContent = 'TSU LOCK ACQUIRED';
+            document.getElementById('status-chronos').className = 'text-cyan-400';
+            document.getElementById('acc-legacy').innerHTML = 'Result: <strong class="text-slate-300">IN FLIGHT</strong>';
+            document.getElementById('acc-chronos').innerHTML = 'Result: <strong class="text-slate-300">IN FLIGHT</strong>';
+        }
+
+        function drawInterceptFrame(ctxTarget, cEl, isChronos) {
+            const w = cEl.parentElement.clientWidth;
+            const h = cEl.parentElement.clientHeight;
+            ctxTarget.clearRect(0, 0, w, h);
+
+            // Subtle grid
+            ctxTarget.strokeStyle = isChronos ? 'rgba(0, 240, 255, 0.05)' : 'rgba(244, 63, 94, 0.05)';
+            ctxTarget.lineWidth = 1;
+            for (let x = 0; x < w; x += 40) { ctxTarget.beginPath(); ctxTarget.moveTo(x, 0); ctxTarget.lineTo(x, h); ctxTarget.stroke(); }
+            for (let y = 0; y < h; y += 40) { ctxTarget.beginPath(); ctxTarget.moveTo(0, y); ctxTarget.lineTo(w, y); ctxTarget.stroke(); }
+
+            const target = getTargetPos(scenarioTime, w, h);
+
+            // Interceptor launch point (bottom-left-center)
+            const launchX = w * 0.25;
+            const launchY = h * 0.88;
+
+            // Draw future predicted path for CHRONOS
+            if (isChronos) {
+                const predTarget = getTargetPos(Math.min(1, scenarioTime + 0.18), w, h);
+                ctxTarget.beginPath();
+                ctxTarget.moveTo(target.x, target.y);
+                ctxTarget.lineTo(predTarget.x, predTarget.y);
+                ctxTarget.strokeStyle = 'rgba(139, 92, 246, 0.7)';
+                ctxTarget.setLineDash([4, 4]);
+                ctxTarget.lineWidth = 2;
+                ctxTarget.stroke();
+                ctxTarget.setLineDash([]);
+
+                ctxTarget.strokeStyle = '#8B5CF6';
+                ctxTarget.beginPath();
+                ctxTarget.arc(predTarget.x, predTarget.y, 11, 0, Math.PI * 2);
+                ctxTarget.stroke();
+            }
+
+            // Interceptor kinematics
+            const interceptT = 0.72;
+            if (isChronos) {
+                // CHRONOS launches immediately at t=0.05 toward the predicted point at t=0.72
+                const aimPoint = getTargetPos(interceptT, w, h);
+                const prog = Math.min(1, Math.max(0, (scenarioTime - 0.05) / (interceptT - 0.05)));
+                const ix = launchX + (aimPoint.x - launchX) * prog;
+                const iy = launchY + (aimPoint.y - launchY) * prog;
+
+                // Draw interceptor trail
+                ctxTarget.beginPath();
+                ctxTarget.moveTo(launchX, launchY);
+                ctxTarget.lineTo(ix, iy);
+                ctxTarget.strokeStyle = '#10B981';
+                ctxTarget.lineWidth = 2.5;
+                ctxTarget.stroke();
+
+                if (scenarioTime >= interceptT && !chronosResult) {
+                    chronosResult = 'INTERCEPTED (99.4%)';
+                    document.getElementById('status-chronos').textContent = 'DIRECT HIT';
+                    document.getElementById('status-chronos').className = 'text-emerald-400 font-bold';
+                    document.getElementById('acc-chronos').innerHTML = 'Result: <strong class="text-emerald-400">DIRECT HIT (99.4%)</strong>';
+                }
+
+                // Explosion flash on hit
+                if (scenarioTime >= interceptT && scenarioTime < interceptT + 0.28) {
+                    const r = 10 + (scenarioTime - interceptT) * 140;
+                    const grad = ctxTarget.createRadialGradient(aimPoint.x, aimPoint.y, 2, aimPoint.x, aimPoint.y, r);
+                    grad.addColorStop(0, 'rgba(16, 185, 129, 0.95)');
+                    grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.5)');
+                    grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+                    ctxTarget.fillStyle = grad;
+                    ctxTarget.beginPath();
+                    ctxTarget.arc(aimPoint.x, aimPoint.y, r, 0, Math.PI * 2);
+                    ctxTarget.fill();
+                } else {
+                    // Interceptor dot
+                    ctxTarget.fillStyle = '#10B981';
+                    ctxTarget.beginPath();
+                    ctxTarget.arc(ix, iy, 5, 0, Math.PI * 2);
+                    ctxTarget.fill();
+                }
+            } else {
+                // Legacy waits 0.28s for Radar + IFF + 200ms human loop, aims where target WAS
+                const delayedT = Math.max(0, scenarioTime - 0.28);
+                const staleTarget = getTargetPos(Math.min(0.42, delayedT), w, h);
+
+                if (scenarioTime > 0.28) {
+                    const prog = Math.min(1, (scenarioTime - 0.28) / 0.52);
+                    const ix = launchX + (staleTarget.x + w * 0.16 - launchX) * prog;
+                    const iy = launchY + (staleTarget.y - h * 0.04 - launchY) * prog;
+
+                    ctxTarget.beginPath();
+                    ctxTarget.moveTo(launchX, launchY);
+                    ctxTarget.lineTo(ix, iy);
+                    ctxTarget.strokeStyle = '#F43F5E';
+                    ctxTarget.lineWidth = 2.5;
+                    ctxTarget.stroke();
+
+                    ctxTarget.fillStyle = '#F43F5E';
+                    ctxTarget.beginPath();
+                    ctxTarget.arc(ix, iy, 5, 0, Math.PI * 2);
+                    ctxTarget.fill();
+
+                    // Ghost reticle showing stale radar data
+                    ctxTarget.strokeStyle = 'rgba(244, 63, 94, 0.5)';
+                    ctxTarget.strokeRect(staleTarget.x - 10, staleTarget.y - 10, 20, 20);
+                }
+
+                if (scenarioTime >= 0.80 && !legacyResult) {
+                    legacyResult = 'MISSED (+142m)';
+                    document.getElementById('status-legacy').textContent = 'EVADED';
+                    document.getElementById('status-legacy').className = 'text-rose-400 font-bold';
+                    document.getElementById('acc-legacy').innerHTML = 'Result: <strong class="text-rose-400">MISSED (Target broke free)</strong>';
+                }
+            }
+
+            // Draw Enemy Target (unless destroyed by CHRONOS)
+            if (!(isChronos && scenarioTime >= interceptT)) {
+                ctxTarget.fillStyle = '#E2E8F0';
+                ctxTarget.beginPath();
+                ctxTarget.arc(target.x, target.y, 6, 0, Math.PI * 2);
+                ctxTarget.fill();
+                ctxTarget.font = '10px JetBrains Mono, monospace';
+                ctxTarget.fillStyle = '#CBD5E1';
+                ctxTarget.fillText('BANDIT', target.x - 18, target.y - 12);
+            }
+
+            // Launch origin marker
+            ctxTarget.fillStyle = isChronos ? '#00F0FF' : '#F43F5E';
+            ctxTarget.fillRect(launchX - 4, launchY - 4, 8, 8);
+        }
+
+        function animateInterceptLoop() {
+            if (scenarioActive) {
+                scenarioTime += 0.0065;
+                if (scenarioTime >= 1.05) {
+                    scenarioTime = 1.05;
+                    scenarioActive = false;
+                }
+            }
+            drawInterceptFrame(ctxL, cLegacy, false);
+            drawInterceptFrame(ctxC, cChronos, true);
+            requestAnimationFrame(animateInterceptLoop);
+        }
+
+        window.onload = function () {
+            resizeInterceptCanvases();
+            drawSimulation();
+            animateInterceptLoop();
+        };
+    </script>
+</body>
+</html>
