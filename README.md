@@ -53,6 +53,7 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | `chronos_surface_cued_results.png` | Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
 | `Project_CHRONOS_README_Polished.pdf` | Formatted PDF version of this README with embedded chart. |
 | `chronos_f16_tracker_demo.mp4` | 6-second overlay video of the F-16 axis tracker: native 1080p vs. 36 px filtered angle, live delta error, and PASS / AUTO-GATE state against the 0.4° threshold. |
+| `chronos_ghost_demo.mp4` | GHOST v2 overlay on real F-16 footage: heading-locked, pan-compensated t+200 ms predicted silhouette ("ghost") ahead of the live jet, with surface-cue marker, nose-axis/turn-rate readout, and camera-pan rejection state. |
 
 ---
 
