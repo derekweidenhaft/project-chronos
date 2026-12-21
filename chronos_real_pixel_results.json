@@ -1,0 +1,38 @@
+[
+  {
+    "regime": "Close-Up Clean (36 px)",
+    "elevon_px": 36,
+    "jpeg_q": 98,
+    "raw_rms_deg": 0.21029499068181667,
+    "filt_rms_deg": 0.07763711499429359,
+    "filt_p95_deg": 0.1715157459590729,
+    "passes_04deg": true
+  },
+  {
+    "regime": "Mid-Range Blur+Noise (18 px)",
+    "elevon_px": 18,
+    "jpeg_q": 75,
+    "raw_rms_deg": 4.67211313562806,
+    "filt_rms_deg": 2.1875902677823964,
+    "filt_p95_deg": 4.2784477089979065,
+    "passes_04deg": false
+  },
+  {
+    "regime": "Far Compressed (8 px)",
+    "elevon_px": 8,
+    "jpeg_q": 35,
+    "raw_rms_deg": 15.620342594759439,
+    "filt_rms_deg": 6.536922599048143,
+    "filt_p95_deg": 12.304558968680956,
+    "passes_04deg": false
+  },
+  {
+    "regime": "Tiny Distant (4 px)",
+    "elevon_px": 4,
+    "jpeg_q": 25,
+    "raw_rms_deg": 25.199034707809002,
+    "filt_rms_deg": 7.697404216046483,
+    "filt_p95_deg": 15.288579395200061,
+    "passes_04deg": false
+  }
+]
