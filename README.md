@@ -51,7 +51,9 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | `chronos_mppi_vs_ekf.py` | Iteration 1 benchmark comparing a 9-state Singer EKF against Blind Boltzmann MPPI (*K* = 192 rollouts) across four 850 mph maneuvers. |
 | `chronos_surface_cued_benchmark.py` | Iteration 2 benchmark adding leading control-surface deflection cues (τ = 120 ms airframe lag; `±1.5°` nominal / `±8.0°` degraded noise). |
 | `chronos_benchmark_results.png` | Iteration 1 RMS position error chart (`200 ms` horizon). |
-| `chronos_surface_cued_results.png` | Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
+| `chronos_surface_cued_results.png` |  Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
+| `chronos_real_pixel_test.py` | Rasterized-frame stress test: extracts control-surface angle from pixels only (sub-pixel edge centroiding + temporal filtering) across 36/18/8/4 px regimes with blur, flicker, JPEG and noise. Includes a `--video` mode for real RC-jet / flight-sim clips. |
+| `chronos_real_pixel_results.png` | Angle-extraction error vs. the sub-0.4° spec across pixel regimes. |
 | `Project_CHRONOS_README_Polished.pdf` | Formatted PDF version of this README with embedded chart. |
 
 ---
@@ -77,6 +79,9 @@ All three predictors collapse to **34.1–41.5 ft RMS error** and **0.0% 2σ cov
 1. **Sensor lag dominates the error budget:** At 850 mph (~1,247 ft/s), `30 ms` of input lag produces ~35–41 ft of irreducible error regardless of whether you run an EKF or MPPI.
 2. **Control-surface cueing helps on agile reversals & uncertainty calibration:** On *Hypersonic Jink* (`200 ms`), adding the leading surface cue cuts Blind MPPI error from `6.96 ft → 5.80 ft` (**-16.7%**) and raises empirical `2σ` coverage from `14.6%` (EKF) → `57.2%` (Cued MPPI)—and from `37.1% → 94.8%` at `100 ms`. On *Cobra Pitch* (`200 ms`), it drops Blind MPPI from `5.59 ft → 5.01 ft` (**-10.4%**).
 3. **Derived VEM precision requirement (`< 0.4°`):** Feeding unsmoothed `±1.5°` surface-angle noise into an 850 mph velocity vector injects ~3.2 ft of drift over `200 ms`, which is why EKF wins on calm flight. To beat EKF across all regimes, the pipeline needs either **sub-`0.4°` filtered angle estimation** or **maneuver-gated blending** (`Auto-Gate`, demonstrated in `chronos_demo.html`).
+
+
+**Rasterized-frame extraction check:** Extracting elevon angle from rendered 240 fps frames (pixels only, 8 Hz filtered) meets the sub-0.4° spec only in the close-up clean regime (36 px surface: 0.08° RMS). Error grows to 2.19° at 18 px with blur+noise, 6.54° at 8 px far/compressed, and 7.70° at 4 px — so the cueing spec is effectively a resolution requirement (~36 px surface, or better extraction) until phase-based magnification or smarter filtering closes the gap. See `chronos_real_pixel_test.py`; camera footage validation is the next step.
 
 *Single-threaded NumPy runtime (Iteration 1):* Singer EKF `~163–173 µs/eval` vs. vectorized Boltzmann MPPI `~701–740 µs/eval` (~4.3× slower in software).
 
