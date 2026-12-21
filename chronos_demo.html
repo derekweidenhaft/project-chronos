@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PROJECT CHRONOS v3.0 // Benchmark-Validated Avionics Demo</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+  <style>
+    .scanline-effect {
+      background: linear-gradient(to bottom, transparent 50%, rgba(0, 243, 255, 0.025) 51%);
+      background-size: 100% 4px;
+    }
+    .hud-glow-red {
+      box-shadow: inset 0 0 42px rgba(255, 51, 68, 0.35);
+    }
+    .hud-text-glow {
+      text-shadow: 0 0 8px currentColor;
+    }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: rgba(3, 7, 18, 0.8); }
+    ::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.35); border-radius: 2px; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 font-mono select-none overflow-x-hidden min-h-screen flex flex-col">
+
+  <!-- TOP BAR -->
+  <header class="bg-gray-950/95 border-b border-cyan-500/30 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-40 backdrop-blur-md">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded bg-cyan-950/80 border border-cyan-400 text-cyan-300 font-bold text-sm flex items-center justify-center shadow-[0_0_10px_rgba(0,243,255,0.35)]">Ψ</div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-black tracking-widest text-cyan-400 text-sm sm:text-base hud-text-glow">PROJECT CHRONOS</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 font-semibold">v3.0 BENCHMARK-BACKED</span>
+        </div>
+        <p class="text-[10px] text-gray-400 hidden sm:block">WDM-QGI + GATED EKF / SURFACE-CUED MPPI + 2σ CONE + TRL BRIEF</p>
+      </div>
+    </div>
+
+    <div class="flex items-center flex-wrap gap-1.5 text-[10px]">
+      <div class="bg-gray-900/90 border border-cyan-500/40 px-2 py-1 rounded flex items-center gap-1.5">
+        <span class="text-gray-400">SYS VS AIRFRAME:</span>
+        <span id="top-sys-lead" class="font-bold text-cyan-300">-97.4 ms</span>
+      </div>
+      <div class="bg-gray-900/90 border border-emerald-500/40 px-2 py-1 rounded flex items-center gap-1.5">
+        <span id="top-net-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="text-gray-400">HUMAN+SYS:</span>
+        <span id="top-net-latency" class="font-bold text-emerald-400">+102.6 ms</span>
+        <span id="top-net-tag" class="text-[9px] px-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">-193ms GAIN</span>
+      </div>
+      <button id="btn-audio-toggle" class="px-2 py-1 rounded bg-gray-900 border border-gray-700 hover:border-cyan-500 text-gray-300 transition">
+        <span id="audio-icon">🔇</span>
+      </button>
+      <button id="btn-reset-cam" class="px-2 py-1 rounded bg-gray-900 border border-gray-700 hover:border-cyan-500 text-gray-300 transition">RESET</button>
+      <button id="btn-info-modal" class="px-2 py-1 rounded bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-600/50 text-cyan-300 transition">CHANGES</button>
+    </div>
+  </header>
+
+  <!-- MAIN GRID -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 relative">
+
+    <!-- LEFT: 3D VIEWPORT (8 cols) -->
+    <div class="lg:col-span-8 relative flex flex-col min-h-[480px] lg:min-h-[calc(100vh-58px)] bg-black border-r border-cyan-500/20">
+
+      <div id="canvas-container" class="relative w-full flex-1 min-h-[420px] overflow-hidden cursor-grab active:cursor-grabbing touch-none">
+        <div class="absolute inset-0 pointer-events-none scanline-effect opacity-75"></div>
+        <div class="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_48%,rgba(0,5,15,0.72)_96%)]"></div>
+
+        <!-- HUD OVERLAY -->
+        <div id="hud-flight-layer" class="absolute inset-0 pointer-events-none text-cyan-400 text-xs">
+
+          <!-- Top Compass & Mode Badge -->
+          <div class="absolute top-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
+            <div class="flex items-center gap-3 text-[11px] font-bold tracking-widest text-cyan-300 bg-gray-950/80 border border-cyan-500/40 px-3.5 py-0.5 rounded backdrop-blur">
+              <span class="text-gray-500">345</span>
+              <span class="text-cyan-300 border-b border-cyan-400">358° N</span>
+              <span class="text-gray-500">015</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap justify-center">
+              <span id="target-track-status" class="text-[9px] font-bold px-2 py-0.5 rounded bg-gray-950/85 border border-cyan-500/40 text-cyan-300">
+                WDM-QGI NOMINAL
+              </span>
+              <span id="active-predictor-badge" class="text-[9px] font-bold px-2 py-0.5 rounded bg-purple-950/90 border border-purple-400 text-purple-200">
+                AUTO-GATE: EKF
+              </span>
+            </div>
+          </div>
+
+          <!-- Camera & Predictor Overlay Controls (Top-Left) -->
+          <div class="absolute top-3 left-3 pointer-events-auto flex flex-col gap-1.5">
+            <div class="flex flex-col gap-1 bg-gray-950/80 border border-cyan-500/30 p-1 rounded backdrop-blur">
+              <span class="text-[8px] text-gray-400 px-1 font-bold tracking-wider">CAMERA</span>
+              <button id="btn-cam-cockpit" class="px-2 py-0.5 text-[10px] rounded bg-cyan-900/70 border border-cyan-500 text-cyan-200 font-bold text-left">Cockpit HUD</button>
+              <button id="btn-cam-chase" class="px-2 py-0.5 text-[10px] rounded bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-cyan-300 text-left">Chase 3/4</button>
+              <button id="btn-cam-wingtip" class="px-2 py-0.5 text-[10px] rounded bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-cyan-300 text-left">Wingtip VEM</button>
+            </div>
+            <div class="flex flex-col gap-1 bg-gray-950/80 border border-gray-700/80 p-1 rounded backdrop-blur text-[9px]">
+              <span class="text-[8px] text-gray-400 px-1 font-bold tracking-wider">OVERLAYS</span>
+              <label class="flex items-center gap-1.5 px-1 cursor-pointer text-amber-300">
+                <input id="chk-show-ekf" type="checkbox" checked class="accent-amber-400">
+                <span>Singer EKF</span>
+              </label>
+              <label class="flex items-center gap-1.5 px-1 cursor-pointer text-purple-300">
+                <input id="chk-show-fan" type="checkbox" checked class="accent-purple-400">
+                <span>MPPI Branch Fan</span>
+              </label>
+              <label class="flex items-center gap-1.5 px-1 cursor-pointer text-cyan-300">
+                <input id="chk-show-cone" type="checkbox" checked class="accent-cyan-400">
+                <span>2σ Uncertainty Cone</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Left Tape: Airspeed -->
+          <div id="hud-tape-left" class="absolute left-3 top-1/2 mt-10 -translate-y-1/2 flex flex-col items-start gap-0.5 bg-gray-950/75 border border-cyan-500/30 p-2 rounded backdrop-blur transition-opacity duration-300">
+            <span class="text-[9px] text-gray-400 font-bold">AIRSPEED</span>
+            <div class="text-base font-black text-cyan-300" id="hud-airspeed">742</div>
+            <span class="text-[9px] text-gray-400"><span id="hud-mph">854</span> MPH</span>
+            <div class="h-px w-full bg-cyan-500/30 my-0.5"></div>
+            <div class="text-[10px] font-bold text-cyan-400">MACH <span id="hud-mach">1.12</span></div>
+            <div class="text-[10px] text-emerald-400">G: <span id="hud-gforce">+3.8</span></div>
+          </div>
+
+          <!-- Right Tape: Altitude & Range -->
+          <div id="hud-tape-right" class="absolute right-3 top-1/2 -translate-y-1/2 flex flex-col items-end gap-0.5 bg-gray-950/75 border border-cyan-500/30 p-2 rounded backdrop-blur transition-opacity duration-300">
+            <span class="text-[9px] text-gray-400 font-bold">ALTITUDE</span>
+            <div class="text-base font-black text-cyan-300" id="hud-altitude">24,850</div>
+            <span class="text-[9px] text-gray-400">FT MSL</span>
+            <div class="h-px w-full bg-cyan-500/30 my-0.5"></div>
+            <div class="text-[10px] font-bold text-cyan-400">RNG: <span id="hud-range-mi">5.0</span> MI</div>
+            <div class="text-[10px] text-amber-300">ToF: <span id="hud-tof-us">53.7</span> µs</div>
+            <div class="h-px w-full bg-cyan-500/30 my-0.5"></div>
+            <div class="text-[9px] text-purple-300">2σ: <span id="hud-cone-ft">12.4</span> FT</div>
+          </div>
+
+          <!-- Projected 2D Reticles -->
+          <div id="target-box-groundtruth" class="absolute w-14 h-14 -translate-x-1/2 -translate-y-1/2 pointer-events-none border border-dashed border-gray-400/60 rounded flex items-center justify-center">
+            <span id="label-phys-reticle" class="absolute -top-4 text-[8px] text-gray-300 bg-gray-950/85 px-1 rounded whitespace-nowrap">PHYSICAL t+0</span>
+          </div>
+
+          <div id="target-box-ekf" class="absolute w-16 h-16 -translate-x-1/2 -translate-y-1/2 pointer-events-none border border-amber-400/80 rounded-full flex items-center justify-center">
+            <span class="absolute -bottom-4 text-[8px] text-amber-300 bg-gray-950/85 px-1 rounded whitespace-nowrap">EKF</span>
+          </div>
+
+          <div id="target-box-predictive" class="absolute w-24 h-24 -translate-x-1/2 -translate-y-1/2 pointer-events-none border-2 border-cyan-400 rounded-lg flex items-center justify-center shadow-[0_0_16px_rgba(0,243,255,0.28)]">
+            <div class="absolute w-3.5 h-0.5 bg-cyan-300"></div>
+            <div class="absolute h-3.5 w-0.5 bg-cyan-300"></div>
+            <div class="absolute -top-5 left-0 bg-cyan-950/90 border border-cyan-400 text-cyan-200 text-[9px] px-1.5 py-0.5 rounded font-black whitespace-nowrap">
+              <span id="label-fut-reticle">CUED t+100ms</span>
+            </div>
+            <div id="vem-target-indicator" class="absolute -bottom-5 right-0 bg-purple-950/90 border border-purple-400 text-purple-200 text-[8px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap">
+              VEM 5.0x (±25°)
+            </div>
+          </div>
+
+          <!-- Obscurant Alert -->
+          <div id="obscurant-alert" class="hidden absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-2 shadow-lg backdrop-blur border">
+            <span id="obscurant-alert-dot" class="w-2 h-2 rounded-full"></span>
+            <span id="obscurant-alert-text"></span>
+          </div>
+        </div>
+
+        <!-- BOTTOM ACTION BAR -->
+        <div class="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-gray-950/88 border border-cyan-500/30 backdrop-blur-md">
+          <div class="flex items-center flex-wrap gap-1">
+            <span class="text-[9px] font-bold text-gray-400 mr-0.5">MANEUVER:</span>
+            <button id="btn-maneuver-break" class="px-2 py-1 text-[10px] rounded font-semibold bg-cyan-900/70 border border-cyan-500 text-cyan-200">High-G Break</button>
+            <button id="btn-maneuver-jink" class="px-2 py-1 text-[10px] rounded font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300">Hypersonic Jink</button>
+            <button id="btn-maneuver-cobra" class="px-2 py-1 text-[10px] rounded font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300">Cobra Pitch</button>
+            <button id="btn-maneuver-straight" class="px-2 py-1 text-[10px] rounded font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300">Linear</button>
+          </div>
+          <div class="flex items-center flex-wrap gap-1.5">
+            <button id="btn-toggle-obscurant" class="px-2 py-1 text-[10px] rounded font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-gray-500" id="obscurant-status-dot"></span>
+              <span id="obscurant-btn-text">Inject Cloud</span>
+            </button>
+            <button id="btn-toggle-qgi" class="px-2 py-1 text-[10px] rounded font-semibold bg-emerald-950/80 border border-emerald-500 text-emerald-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400" id="qgi-status-dot"></span>
+              <span id="qgi-btn-text">WDM-QGI: ON</span>
+            </button>
+            <button id="btn-sim-playpause" class="px-2.5 py-1 text-[10px] rounded font-bold bg-cyan-500 hover:bg-cyan-400 text-black">
+              <span id="sim-play-text">PAUSE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- HORIZON / RANGE / PREDICTOR BAR -->
+      <div class="bg-gray-950 px-3 py-2 border-t border-cyan-500/20 flex flex-wrap items-center justify-between gap-2.5 text-[10px]">
+        <div class="flex items-center gap-1">
+          <span class="text-gray-400 font-bold">HORIZON:</span>
+          <button id="btn-horizon-50" class="px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700">50ms</button>
+          <button id="btn-horizon-100" class="px-1.5 py-0.5 rounded bg-cyan-900/70 text-cyan-200 border border-cyan-500 font-bold">100ms</button>
+          <button id="btn-horizon-200" class="px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700">200ms</button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <span class="text-gray-400 font-bold">MODE:</span>
+          <button id="btn-mode-autogate" class="px-1.5 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-400 font-bold">Auto-Gate</button>
+          <button id="btn-mode-cued" class="px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700">Surface-Cued</button>
+          <button id="btn-mode-ekf" class="px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700">EKF Only</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="text-gray-400 font-bold">RNG: <span id="range-slider-label" class="text-cyan-300">5.0 mi</span></span>
+          <input id="range-slider" type="range" min="0.5" max="20" step="0.5" value="5" class="w-20 accent-cyan-400 cursor-pointer h-1.5 bg-gray-700 rounded-lg">
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button id="btn-speed-real" class="px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-600 text-cyan-300 font-bold">1.0x</button>
+          <button id="btn-speed-slow" class="px-1.5 py-0.5 rounded bg-gray-900 border border-gray-700 text-gray-400">0.25x</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL (4 cols) -->
+    <div class="lg:col-span-4 bg-gray-950 flex flex-col lg:h-[calc(100vh-58px)] border-t lg:border-t-0 border-cyan-500/20">
+
+      <!-- TABS -->
+      <div class="flex items-center border-b border-cyan-500/20 bg-gray-900/60 px-2 pt-1.5 gap-0.5 overflow-x-auto shrink-0">
+        <button id="tab-btn-pipeline" class="px-2 py-2 text-[10px] font-bold border-b-2 border-cyan-400 text-cyan-300 whitespace-nowrap">PIPELINE</button>
+        <button id="tab-btn-bench" class="px-2 py-2 text-[10px] font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-200 whitespace-nowrap">BENCHMARK</button>
+        <button id="tab-btn-ooda" class="px-2 py-2 text-[10px] font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-200 whitespace-nowrap">OODA MATH</button>
+        <button id="tab-btn-biometric" class="px-2 py-2 text-[10px] font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-200 whitespace-nowrap">HMI</button>
+        <button id="tab-btn-brief" class="px-2 py-2 text-[10px] font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-200 whitespace-nowrap">TRL BRIEF</button>
+      </div>
+
+      <div class="p-3.5 flex-1 overflow-y-auto flex flex-col gap-3">
+
+        <!-- TAB 1: PIPELINE -->
+        <div id="tab-pane-pipeline" class="flex flex-col gap-3">
+
+          <!-- Layer 1 + VEM Surface Precision Threshold -->
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <h4 class="text-[11px] font-bold text-cyan-300">LAYER 1 // WDM-QGI &amp; VEM PRECISION</h4>
+              <span id="qgi-mode-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">10ns EXP</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[10px] mb-2.5">
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">RATE / LAG</span>
+                <span id="qgi-sample-rate" class="text-cyan-300 font-bold">100.0 Mfps</span>
+              </div>
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">ROUND-TRIP ToF</span>
+                <span id="qgi-tof-val" class="text-amber-300 font-bold">53.7 µs</span>
+              </div>
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">COINC. / SNR</span>
+                <span id="qgi-coincidence" class="text-emerald-400 font-bold">99.2%</span>
+              </div>
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">ATTENUATION</span>
+                <span id="qgi-attenuation" class="text-emerald-400 font-bold">-0.40 dB</span>
+              </div>
+            </div>
+            <!-- Interactive VEM Angle Noise Slider demonstrating the sub-0.4° finding -->
+            <div class="bg-black/55 p-2 rounded border border-gray-800">
+              <div class="flex justify-between items-center text-[10px] mb-1">
+                <span class="text-gray-300 font-bold">VEM Surface-Angle Noise:</span>
+                <span id="surf-noise-val" class="font-black text-amber-300">1.5° (ABOVE 0.4° SPEC)</span>
+              </div>
+              <input id="surf-noise-slider" type="range" min="0.1" max="4.0" step="0.1" value="1.5" class="w-full accent-amber-400 cursor-pointer h-1.5 bg-gray-700 rounded-lg">
+              <div class="flex justify-between text-[8px] text-gray-500 mt-0.5">
+                <span class="text-emerald-400">0.1° (Beats EKF)</span>
+                <span class="text-cyan-400">0.4° Threshold</span>
+                <span class="text-red-400">4.0° (Drift)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Layer 2: Auto-Gate & Boltzmann MPPI -->
+          <div class="bg-gray-900/80 border border-purple-500/30 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <h4 class="text-[11px] font-bold text-purple-300">LAYER 2 // GATED BOLTZMANN MPPI</h4>
+              <span id="gate-weight-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700">α=0.00</span>
+            </div>
+            <p class="text-[10px] text-gray-400 mb-2 leading-relaxed">
+              In <strong>Auto-Gate</strong> mode, blend weight <code>α</code> smoothly shifts from damped Singer EKF (steady flight) to Surface-Cued MPPI when control-surface deflection rate spikes.
+            </p>
+            <div class="mb-2">
+              <div class="flex justify-between text-[9px] text-gray-400 mb-1">
+                <span>EKF ←→ SURFACE-CUED BLEND (α)</span>
+                <span id="gate-status-label" class="text-purple-300 font-bold">0% Cued</span>
+              </div>
+              <div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                <div id="gate-blend-bar" class="bg-gradient-to-r from-amber-400 via-purple-400 to-cyan-400 h-full w-[10%] transition-all duration-150"></div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[10px] mb-2">
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">ADAPTIVE 2σ CONE</span>
+                <span id="mppi-spread" class="text-purple-300 font-bold">12.4 ft</span>
+              </div>
+              <div class="bg-black/60 p-1.5 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">EFF. SAMPLES (ESS)</span>
+                <span id="mppi-ess" class="text-purple-300 font-bold">9.2 / 18</span>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] mb-0.5">
+                <span class="text-gray-400">Boltzmann Temp (T):</span>
+                <span id="temp-val-display" class="text-purple-300 font-bold">1.00</span>
+              </div>
+              <input id="temp-slider" type="range" min="0.25" max="2.5" step="0.05" value="1.0" class="w-full accent-purple-400 cursor-pointer h-1.5 bg-gray-700 rounded-lg">
+            </div>
+          </div>
+
+          <!-- Layer 3: Anchored Splats & VEM Gain -->
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <h4 class="text-[11px] font-bold text-cyan-300">LAYER 3 // ANCHORED SPLATS &amp; VEM</h4>
+              <span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700">1,600 PTS</span>
+            </div>
+            <div class="bg-black/50 p-2 rounded border border-gray-800 mb-2">
+              <div class="flex justify-between text-[10px] mb-1">
+                <span class="text-gray-300 font-bold">VEM Bandpass Gain:</span>
+                <span id="vem-val-display" class="text-cyan-300 font-black">5.0x</span>
+              </div>
+              <input id="vem-slider" type="range" min="1" max="10" step="0.5" value="5" class="w-full accent-cyan-400 cursor-pointer h-1.5 bg-gray-700 rounded-lg">
+            </div>
+            <div class="flex justify-between text-[10px] text-gray-400">
+              <span>Rudder / Elevon:</span>
+              <span id="surface-readout" class="text-emerald-400 font-bold">0.0° / 0.0°</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: VERIFIED PYTHON BENCHMARK -->
+        <div id="tab-pane-bench" class="hidden flex flex-col gap-3">
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <h4 class="text-[11px] font-bold text-cyan-300">ITERATION 2 PYTHON BENCHMARK</h4>
+              <span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700">200 ms</span>
+            </div>
+            <p class="text-[10px] text-gray-300 mb-2 leading-relaxed">
+              Verified offline RMS position error (feet) at 850 mph across 4 maneuvers (<code>K=192</code> rollouts, <code>±1.5°</code> surface noise nominal / <code>30 ms</code> lag degraded).
+            </p>
+            <div class="flex gap-1.5 mb-2">
+              <button id="btn-bench-nominal" class="flex-1 py-1 text-[10px] rounded bg-cyan-900/70 border border-cyan-500 text-cyan-200 font-bold">Nominal (WDM-QGI)</button>
+              <button id="btn-bench-degraded" class="flex-1 py-1 text-[10px] rounded bg-gray-900 border border-gray-700 text-gray-400">Degraded (30ms Lag)</button>
+            </div>
+            <div class="relative h-56 w-full mb-2">
+              <canvas id="benchChart"></canvas>
+            </div>
+            <div class="border border-gray-800 rounded overflow-hidden text-[9px] mb-2">
+              <div class="grid grid-cols-5 bg-gray-950 p-1.5 font-bold text-gray-400 border-b border-gray-800">
+                <span>MANEUVER</span>
+                <span class="text-red-400 text-right">EKF</span>
+                <span class="text-purple-400 text-right">BLIND</span>
+                <span class="text-cyan-400 text-right">CUED</span>
+                <span class="text-emerald-400 text-right">2σ E/C</span>
+              </div>
+              <div id="bench-table-body"></div>
+            </div>
+            <div class="p-2 rounded bg-amber-950/40 border border-amber-500/40 text-[10px] text-amber-200 leading-relaxed">
+              <strong>Core Takeaway:</strong> Surface cueing beats Blind MPPI by <strong>-16.7%</strong> on Hypersonic Jink and boosts 2σ coverage from <strong>14.6% → 57.2%</strong>. Beating EKF on calm flight requires <strong>&lt; 0.4°</strong> filtered angle precision or Auto-Gating.
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: OODA MATH -->
+        <div id="tab-pane-ooda" class="hidden flex flex-col gap-3">
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3">
+            <h4 class="text-[11px] font-bold text-cyan-300 mb-1.5">HONEST LATENCY ACCOUNTING</h4>
+            <div class="relative h-52 w-full mb-2.5">
+              <canvas id="latencyChart"></canvas>
+            </div>
+            <div class="border border-gray-800 rounded overflow-hidden text-[10px]">
+              <div class="grid grid-cols-3 bg-gray-950 p-1.5 font-bold text-gray-400 border-b border-gray-800">
+                <span>STAGE</span>
+                <span class="text-red-400">CLASSICAL</span>
+                <span class="text-cyan-400">CHRONOS</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+                <span>Sensor + ToF</span>
+                <span id="tbl-cl-sensor" class="text-red-300">+30.0 ms</span>
+                <span id="tbl-ch-sensor" class="text-emerald-400">+0.05 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+                <span>State Estimate</span>
+                <span id="tbl-cl-filter" class="text-red-300">+50.0 ms</span>
+                <span id="tbl-ch-filter" class="text-emerald-400">+0.05 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+                <span>Render</span>
+                <span class="text-red-300">+16.0 ms</span>
+                <span class="text-emerald-400">+2.50 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+                <span>Lead Horizon</span>
+                <span class="text-gray-400">0.0 ms</span>
+                <span id="tbl-ch-lead" class="text-cyan-300 font-bold">-100.0 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-cyan-950/40 border-b border-gray-800 font-bold">
+                <span>Sys vs Airframe</span>
+                <span id="tbl-cl-sys" class="text-red-300">+96.0 ms</span>
+                <span id="tbl-ch-sys" class="text-cyan-300">-97.4 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+                <span>Human OODA</span>
+                <span class="text-red-400">+200.0 ms</span>
+                <span class="text-gray-300">+200.0 ms</span>
+              </div>
+              <div class="grid grid-cols-3 p-1.5 bg-emerald-950/40 font-bold">
+                <span>Net Human+Sys</span>
+                <span id="tbl-cl-net" class="text-red-400">+296.0 ms</span>
+                <span id="tbl-ch-net" class="text-emerald-400">+102.6 ms</span>
+              </div>
+            </div>
+            <div id="ooda-advantage-box" class="mt-2 p-2 rounded bg-emerald-950/40 border border-emerald-500/40 text-[10px] text-emerald-200"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: PILOT HMI -->
+        <div id="tab-pane-biometric" class="hidden flex flex-col gap-3">
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <h4 class="text-[11px] font-bold text-cyan-300">INTERNAL HMI // COGNITIVE THROTTLE</h4>
+              <span id="pilot-state-badge" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold">OPTIMAL</span>
+            </div>
+            <div class="bg-black p-2 rounded border border-gray-800 mb-2">
+              <div class="flex justify-between text-[10px] text-gray-400 mb-1">
+                <span>VASCULAR PULSE (EVM PROXY)</span>
+                <span id="pilot-hr-display" class="text-emerald-400 font-bold">98 BPM</span>
+              </div>
+              <canvas id="pulseCanvas" class="w-full h-16 bg-gray-950 rounded block"></canvas>
+            </div>
+            <div class="bg-black/50 p-2 rounded border border-gray-800 mb-2">
+              <div class="flex justify-between text-[10px] mb-1">
+                <span class="text-gray-300 font-bold">Cognitive Stress:</span>
+                <span id="stress-val-display" class="text-cyan-300 font-bold">35%</span>
+              </div>
+              <input id="stress-slider" type="range" min="0" max="100" step="1" value="35" class="w-full accent-cyan-400 cursor-pointer h-1.5 bg-gray-700 rounded-lg">
+            </div>
+            <div class="p-2 rounded bg-gray-900 border border-gray-700 text-[10px] mb-2">
+              <div class="flex justify-between mb-0.5">
+                <span class="text-gray-400">Profile:</span>
+                <span id="throttle-mode-name" class="font-bold text-cyan-300">STAGE 1 // FULL</span>
+              </div>
+              <p id="throttle-mode-desc" class="text-gray-400">All peripheral tapes and overlays active.</p>
+            </div>
+            <div class="flex gap-1.5">
+              <button id="btn-stress-calm" class="flex-1 py-1 text-[10px] rounded bg-gray-900 border border-gray-700 text-gray-300">Calm (35%)</button>
+              <button id="btn-stress-combat" class="flex-1 py-1 text-[10px] rounded bg-amber-950 border border-amber-700 text-amber-300">Dogfight (68%)</button>
+              <button id="btn-stress-overload" class="flex-1 py-1 text-[10px] rounded bg-red-950 border border-red-700 text-red-300">Overload (92%)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: TRL / HEILMEIER BRIEF -->
+        <div id="tab-pane-brief" class="hidden flex flex-col gap-3">
+          <div class="bg-gray-900/80 border border-amber-500/30 rounded-lg p-3 text-[10px] space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="text-[11px] font-bold text-amber-300">SUBSYSTEM TRL &amp; CONSTRAINTS</h4>
+              <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700">SIMULATION</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div class="bg-black/60 p-2 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">WDM-QGI (AIR)</span>
+                <span class="text-amber-300 font-bold">TRL 2–3</span>
+                <span class="text-[8px] text-gray-400 block">Solar noise / flux</span>
+              </div>
+              <div class="bg-black/60 p-2 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">TSU / XTR-0</span>
+                <span class="text-amber-300 font-bold">TRL 2–3</span>
+                <span class="text-[8px] text-gray-400 block">SWaP-C non-flight</span>
+              </div>
+              <div class="bg-black/60 p-2 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">SINGLE-VIEW 3DGS</span>
+                <span class="text-cyan-300 font-bold">TRL 3–4</span>
+                <span class="text-[8px] text-gray-400 block">Occlusion limits</span>
+              </div>
+              <div class="bg-black/60 p-2 rounded border border-gray-800">
+                <span class="text-gray-500 block text-[8px]">FACIAL EVM HMI</span>
+                <span class="text-emerald-400 font-bold">TRL 5–6</span>
+                <span class="text-[8px] text-gray-400 block">Vibration/lighting</span>
+              </div>
+            </div>
+          </div>
+          <div class="bg-gray-900/80 border border-cyan-500/30 rounded-lg p-3 text-[10px] leading-relaxed space-y-2 text-gray-300">
+            <h4 class="text-[11px] font-bold text-cyan-300">PHASE 1 HEILMEIER CRITERIA</h4>
+            <p><strong class="text-cyan-200">Validated in Python:</strong> 30 ms sensor lag creates <strong>34–41 ft</strong> RMS error regardless of compute algorithm—so low-latency sensing dominates the error budget.</p>
+            <p><strong class="text-cyan-200">Next Spec Target:</strong> Demonstrate filtered VEM surface-deflection estimation below <strong>0.4°</strong> (7 mrad) on real or high-fidelity synthetic video, or gate MPPI rollouts dynamically with a Singer EKF baseline.</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- FOOTER -->
+      <div class="bg-gray-950 px-3 py-1.5 border-t border-cyan-500/20 text-[9px] text-gray-400 flex justify-between shrink-0">
+        <span>SPLATS: <strong class="text-cyan-300">1,600</strong></span>
+        <span>MODE: <strong id="footer-mode" class="text-purple-300">AUTO-GATE</strong></span>
+        <span>DEFLECT: <strong id="deflection-status" class="text-emerald-400">E 0.0° / R 0.0°</strong></span>
+      </div>
+    </div>
+  </main>
+
+  <!-- CHANGES MODAL -->
+  <div id="info-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-gray-900 border border-cyan-500/40 rounded-xl max-w-lg w-full overflow-hidden shadow-2xl">
+      <div class="p-3.5 border-b border-cyan-500/30 flex items-center justify-between bg-gray-950">
+        <h3 class="font-bold text-cyan-300 text-xs tracking-wider">CHRONOS v3.0 // NEW IN THIS BUILD</h3>
+        <button id="btn-close-modal" class="w-7 h-7 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-bold">✕</button>
+      </div>
+      <div class="p-5 text-xs text-gray-300 space-y-2.5 leading-relaxed">
+        <p><strong class="text-cyan-300">1. Dual Predictor Overlays + Auto-Gate:</strong> Compare the amber <strong>Singer EKF</strong> reticle alongside the cyan <strong>Surface-Cued MPPI</strong> ghost simultaneously, or switch between Auto-Gate, Surface-Cued, and EKF Only.</p>
+        <p><strong class="text-amber-300">2. Live VEM Surface-Angle Noise Slider (0.1°–4.0°):</strong> Demonstrates the exact <code>&lt;0.4°</code> precision threshold derived from our Python benchmark—watch drift and the 2σ cone expand past <code>0.4°</code>.</p>
+        <p><strong class="text-purple-300">3. Embedded Verified Benchmark Tab:</strong> Interactive Chart.js plot &amp; table containing the exact Iteration 2 offline RMS error and 2σ coverage numbers for Nominal and Degraded (30 ms lag) regimes.</p>
+        <p><strong class="text-emerald-300">4. Dynamic 3D 2σ Uncertainty Ellipsoid:</strong> Expands automatically around the ghost aircraft during high-rate reversals (Hypersonic Jink / Cobra Pitch) or degraded surface sensing.</p>
+      </div>
+      <div class="p-3 bg-gray-950 border-t border-gray-800 flex justify-end">
+        <button id="btn-close-modal-bottom" class="px-4 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MAX_DEFLECT_RAD = 25 * (Math.PI / 180);
+    const SPLAT_COUNT = 1600;
+    const BRANCH_COUNT = 18;
+    const HUMAN_OODA_MS = 200.0;
+
+    // Verified Iteration 2 Python Benchmark Data (200 ms horizon, ft)
+    const BENCH_DATA = {
+      nominal: [
+        { name: 'Linear Intercept', ekf: 0.82, blind: 0.84, cued: 3.57, covE: 100.0, covC: 84.7 },
+        { name: 'High-G Break',     ekf: 1.00, blind: 1.05, cued: 3.28, covE: 98.1,  covC: 84.1 },
+        { name: 'Hypersonic Jink',  ekf: 5.12, blind: 6.96, cued: 5.80, covE: 14.6,  covC: 57.2 },
+        { name: 'Cobra Pitch',      ekf: 3.31, blind: 5.59, cued: 5.01, covE: 74.3,  covC: 73.5 }
+      ],
+      degraded: [
+        { name: 'Linear Intercept', ekf: 39.47, blind: 39.47, cued: 41.47, covE: 0.0, covC: 0.0 },
+        { name: 'High-G Break',     ekf: 34.16, blind: 34.17, cued: 36.12, covE: 0.0, covC: 0.0 },
+        { name: 'Hypersonic Jink',  ekf: 39.81, blind: 40.50, cued: 40.50, covE: 0.0, covC: 0.0 },
+        { name: 'Cobra Pitch',      ekf: 34.50, blind: 35.18, cued: 36.03, covE: 0.0, covC: 0.0 }
+      ]
+    };
+
+    const state = {
+      running: true,
+      audioEnabled: false,
+      obscurantActive: false,
+      qgiActive: true,
+      timeScale: 1.0,
+      horizonMs: 100,
+      rangeMi: 5.0,
+      vemFactor: 5.0,
+      surfNoiseDeg: 1.5,
+      boltzmannTemp: 1.0,
+      maneuver: 'break',
+      predictorMode: 'autogate', // 'autogate' | 'cued' | 'ekf'
+      benchRegime: 'nominal',
+      showEkf: true,
+      showFan: true,
+      showCone: true,
+      pilotStress: 35,
+      camPreset: 'cockpit',
+      simTime: 0,
+      laggedPos: new THREE.Vector3(0, 0, -60),
+      gateAlpha: 0.0
+    };
+
+    // Audio
+    let audioCtx = null;
+    function playBeep(freq = 820, dur = 0.06, type = 'sine', vol = 0.035) {
+      if (!state.audioEnabled) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx && AC) audioCtx = new AC();
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    // Latency Model
+    function computeLatencyMetrics() {
+      const tofUs = (2 * state.rangeMi) / 0.186282;
+      const tofMs = tofUs / 1000.0;
+      const clSensorMs = (state.obscurantActive ? 52.0 : 30.0) + tofMs;
+      const clFilterMs = state.obscurantActive ? 68.0 : 50.0;
+      const clRenderMs = 16.0;
+      const clSys = clSensorMs + clFilterMs + clRenderMs;
+      const clNet = clSys + HUMAN_OODA_MS;
+
+      const chSensorMs = state.qgiActive ? (0.00001 + tofMs) : (state.obscurantActive ? 48.0 + tofMs : 12.0 + tofMs);
+      const chFilterMs = state.qgiActive ? 0.05 : 18.0;
+      const chRenderMs = 2.5;
+      const chLeadMs = state.horizonMs;
+      const chSys = chSensorMs + chFilterMs + chRenderMs - chLeadMs;
+      const chNet = chSys + HUMAN_OODA_MS;
+      return { tofUs, tofMs, clSensorMs, clFilterMs, clRenderMs, clSys, clNet, chSensorMs, chFilterMs, chRenderMs, chLeadMs, chSys, chNet, advantageMs: clNet - chNet };
+    }
+
+    let latencyChartInstance = null, benchChartInstance = null;
+
+    function updateLatencyUI() {
+      const m = computeLatencyMetrics();
+      const fmt = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} ms`;
+      document.getElementById('hud-range-mi').textContent = state.rangeMi.toFixed(1);
+      document.getElementById('hud-tof-us').textContent = m.tofUs.toFixed(1);
+      document.getElementById('qgi-tof-val').textContent = `${m.tofUs.toFixed(1)} µs`;
+      document.getElementById('range-slider-label').textContent = `${state.rangeMi.toFixed(1)} mi`;
+
+      document.getElementById('top-sys-lead').textContent = fmt(m.chSys);
+      document.getElementById('top-net-latency').textContent = fmt(m.chNet);
+      const tag = document.getElementById('top-net-tag');
+      const dot = document.getElementById('top-net-dot');
+      if (m.chNet <= 0) {
+        tag.textContent = 'NEGATIVE NET';
+        tag.className = 'text-[9px] px-1 rounded bg-cyan-950 text-cyan-300 border border-cyan-600';
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-ping';
+      } else {
+        tag.textContent = `-${m.advantageMs.toFixed(0)}ms GAIN`;
+        tag.className = 'text-[9px] px-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-700';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      }
+
+      document.getElementById('tbl-cl-sensor').textContent = fmt(m.clSensorMs);
+      document.getElementById('tbl-cl-filter').textContent = fmt(m.clFilterMs);
+      document.getElementById('tbl-cl-sys').textContent = fmt(m.clSys);
+      document.getElementById('tbl-cl-net').textContent = fmt(m.clNet);
+      document.getElementById('tbl-ch-sensor').textContent = `+${m.chSensorMs.toFixed(2)} ms`;
+      document.getElementById('tbl-ch-filter').textContent = `+${m.chFilterMs.toFixed(2)} ms`;
+      document.getElementById('tbl-ch-lead').textContent = `-${m.chLeadMs.toFixed(1)} ms`;
+      document.getElementById('tbl-ch-sys').textContent = fmt(m.chSys);
+      document.getElementById('tbl-ch-net').textContent = fmt(m.chNet);
+      document.getElementById('ooda-advantage-box').innerHTML = `Net advantage vs. classical: <strong>${m.advantageMs.toFixed(1)} ms saved</strong> (System vs. airframe: <strong>${fmt(m.chSys)}</strong>).`;
+
+      const badge = document.getElementById('qgi-mode-badge');
+      if (state.qgiActive) {
+        const att = state.rangeMi * 0.08 + (state.obscurantActive ? 0.6 : 0.0);
+        const coinc = Math.max(82.0, 99.6 - att * 1.9 - (state.obscurantActive ? 1.8 : 0));
+        document.getElementById('qgi-sample-rate').textContent = '100.0 Mfps';
+        document.getElementById('qgi-coincidence').textContent = `${coinc.toFixed(1)}%`;
+        document.getElementById('qgi-attenuation').textContent = `-${att.toFixed(2)} dB`;
+        badge.textContent = '10ns EXP';
+        badge.className = 'text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700';
+      } else {
+        document.getElementById('qgi-sample-rate').textContent = state.obscurantActive ? '19 FPS (LAG)' : '60 FPS (EO)';
+        document.getElementById('qgi-coincidence').textContent = state.obscurantActive ? '24.5% SNR' : '88.0% SNR';
+        document.getElementById('qgi-attenuation').textContent = state.obscurantActive ? '-18.4 dB' : '-1.2 dB';
+        badge.textContent = state.obscurantActive ? 'DEGRADED' : 'EO FALLBACK';
+        badge.className = state.obscurantActive
+          ? 'text-[9px] px-1.5 py-0.5 rounded bg-red-950 text-red-300 border border-red-700'
+          : 'text-[9px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700';
+      }
+
+      if (latencyChartInstance) {
+        latencyChartInstance.data.datasets[0].data = [+m.clSensorMs.toFixed(1), +m.clFilterMs.toFixed(1), +m.clRenderMs.toFixed(1), 0, HUMAN_OODA_MS, +m.clNet.toFixed(1)];
+        latencyChartInstance.data.datasets[1].data = [+m.chSensorMs.toFixed(2), +m.chFilterMs.toFixed(2), +m.chRenderMs.toFixed(1), -m.chLeadMs, HUMAN_OODA_MS, +m.chNet.toFixed(1)];
+        latencyChartInstance.update('none');
+      }
+    }
+
+    // ----------------------------------------------------
+    // THREE.JS SCENE
+    // ----------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    let scene, camera, renderer;
+    let jetGroup, ghostGroup, ekfMarker, coneMesh, splineRibbon, cloudGroup;
+    let branchLines = [], branchSeeds = [];
+    let physSurfaces = {}, ghostSurfaces = {};
+    let splatGeo, splatBasePositions, splatOffsets;
+    let stealthMat, ctrlMat, canopyMat;
+
+    let camYaw = 0, camPitch = 0.04, camDist = 78;
+    let camTarget = new THREE.Vector3(0, 0, -56);
+    let followJetForCam = false;
+
+    function init3D() {
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x030712, 0.0045);
+      camera = new THREE.PerspectiveCamera(58, container.clientWidth / container.clientHeight, 0.5, 1000);
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0x334455, 1.35));
+      const key = new THREE.DirectionalLight(0x00f3ff, 2.0); key.position.set(20, 40, 25); scene.add(key);
+      const rim = new THREE.DirectionalLight(0xb84dff, 1.4); rim.position.set(-25, -15, -15); scene.add(rim);
+
+      const grid = new THREE.GridHelper(420, 42, 0x00f3ff, 0x0a2233);
+      grid.position.y = -32; grid.material.opacity = 0.35; grid.material.transparent = true;
+      scene.add(grid);
+
+      const physBuilt = createJetGroup(false);
+      jetGroup = physBuilt.grp; physSurfaces = physBuilt.surfaces;
+      jetGroup.position.set(0, 0, -60); scene.add(jetGroup);
+
+      const ghostBuilt = createJetGroup(true);
+      ghostGroup = ghostBuilt.grp; ghostSurfaces = ghostBuilt.surfaces;
+      scene.add(ghostGroup);
+
+      // Dynamic 2σ Uncertainty Ellipsoid anchored to ghostGroup
+      coneMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 18, 12),
+        new THREE.MeshBasicMaterial({ color: 0x00f3ff, wireframe: true, transparent: true, opacity: 0.22 })
+      );
+      ghostGroup.add(coneMesh);
+
+      // Singer EKF Baseline Marker (amber octahedron ring)
+      ekfMarker = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.0, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, wireframe: true, transparent: true, opacity: 0.9 })
+      );
+      scene.add(ekfMarker);
+
+      // Anchored Splats
+      splatGeo = new THREE.BufferGeometry();
+      const pos = new Float32Array(SPLAT_COUNT * 3);
+      splatBasePositions = new Float32Array(SPLAT_COUNT * 3);
+      splatOffsets = new Float32Array(SPLAT_COUNT * 3);
+      const colors = new Float32Array(SPLAT_COUNT * 3);
+      const cC = new THREE.Color(0x00f3ff), cP = new THREE.Color(0xb84dff), cA = new THREE.Color(0xffaa00);
+      for (let i = 0; i < SPLAT_COUNT; i++) {
+        let x, y, z, c = cC;
+        const zone = Math.random();
+        if (zone < 0.38) { x = (Math.random() - 0.5) * 3.0; y = (Math.random() - 0.5) * 1.4; z = (Math.random() - 0.5) * 12.0; }
+        else if (zone < 0.72) { const s = Math.random() < 0.5 ? -1 : 1, sp = Math.random(); x = s * (1.2 + sp * 6.2); y = (Math.random() - 0.5) * 0.6; z = 1.2 - sp * 5.0 + (Math.random() - 0.5) * 1.5; c = sp > 0.65 ? cA : cP; }
+        else { const s = Math.random() < 0.5 ? -1 : 1; x = s * (1.7 + (Math.random() - 0.5) * 0.8); y = Math.random() * 2.3; z = -3.4 + (Math.random() - 0.5) * 2.2; c = cP; }
+        pos[i*3] = splatBasePositions[i*3] = x;
+        pos[i*3+1] = splatBasePositions[i*3+1] = y;
+        pos[i*3+2] = splatBasePositions[i*3+2] = z;
+        colors[i*3] = c.r; colors[i*3+1] = c.g; colors[i*3+2] = c.b;
+      }
+      splatGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      splatGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      ghostGroup.add(new THREE.Points(splatGeo, new THREE.PointsMaterial({ size: 0.45, vertexColors: true, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })));
+
+      // MAP Spline Ribbon
+      splineRibbon = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,-60), new THREE.Vector3(0,0,-55), new THREE.Vector3(0,0,-50)]), 16, 0.12, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.8 })
+      );
+      scene.add(splineRibbon);
+
+      // MPPI Branch Fan
+      for (let i = 0; i < BRANCH_COUNT; i++) {
+        const ang = (i / BRANCH_COUNT) * Math.PI * 2, mag = 0.35 + ((i * 7) % 11) / 11;
+        branchSeeds.push({ dx: Math.cos(ang) * mag, dy: Math.sin(ang) * mag * 0.65, dz: ((i % 5) - 2) * 0.25, phase: i * 1.13 });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3));
+        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xb84dff, transparent: true, opacity: 0.35 }));
+        scene.add(l); branchLines.push(l);
+      }
+
+      // Obscurant Clouds
+      cloudGroup = new THREE.Group(); scene.add(cloudGroup);
+      for (let i = 0; i < 24; i++) {
+        const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(8 + Math.random() * 11, 1), new THREE.MeshStandardMaterial({ color: 0x1e2c3d, roughness: 0.95, transparent: true, opacity: 0 }));
+        mesh.position.set((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 32, -40 - Math.random() * 48);
+        mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        cloudGroup.add(mesh);
+      }
+
+      // Orbit controls
+      let drag = false, lx = 0, ly = 0;
+      container.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('label')) return;
+        drag = true; lx = e.clientX; ly = e.clientY; container.setPointerCapture(e.pointerId);
+      });
+      container.addEventListener('pointerup', () => { drag = false; });
+      container.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        camYaw -= (e.clientX - lx) * 0.005;
+        camPitch = Math.max(-0.9, Math.min(0.9, camPitch + (e.clientY - ly) * 0.005));
+        lx = e.clientX; ly = e.clientY;
+      });
+      container.addEventListener('wheel', (e) => { e.preventDefault(); camDist = Math.max(8, Math.min(115, camDist + e.deltaY * 0.05)); }, { passive: false });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        resizePulseCanvas();
+      });
+    }
+
+    function createJetGroup(isGhost) {
+      const grp = new THREE.Group();
+      const sMat = isGhost
+        ? new THREE.MeshBasicMaterial({ color: 0x00f3ff, wireframe: true, transparent: true, opacity: 0.72 })
+        : new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.42, metalness: 0.78, transparent: true, opacity: 1.0 });
+      const cMat = isGhost
+        ? new THREE.MeshBasicMaterial({ color: 0xb84dff, wireframe: true, transparent: true, opacity: 0.95 })
+        : new THREE.MeshStandardMaterial({ color: 0x00f3ff, emissive: 0x003344, roughness: 0.25, metalness: 0.6, transparent: true, opacity: 1.0 });
+      const canopy = new THREE.Mesh(
+        new THREE.SphereGeometry(0.75, 14, 14),
+        isGhost ? sMat : new THREE.MeshStandardMaterial({ color: 0xffaa00, roughness: 0.12, metalness: 0.9, transparent: true, opacity: 0.78 })
+      );
+      canopy.scale.set(0.8, 0.55, 2.4); canopy.position.set(0, 0.42, 1.5); grp.add(canopy);
+      if (!isGhost) { stealthMat = sMat; ctrlMat = cMat; canopyMat = canopy.material; }
+
+      const fuse = new THREE.ConeGeometry(1.6, 12, 6); fuse.rotateX(Math.PI / 2); fuse.scale(1.2, 0.45, 1);
+      grp.add(new THREE.Mesh(fuse, sMat));
+      const wing = new THREE.BufferGeometry();
+      wing.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0,0,1.8,-7.2,0,-3.5,0,0,-4.5, 0,0,1.8,0,0,-4.5,7.2,0,-3.5]), 3));
+      wing.computeVertexNormals(); grp.add(new THREE.Mesh(wing, sMat));
+
+      const eGeo = new THREE.BoxGeometry(2.5, 0.13, 1.05); eGeo.translate(0, 0, -0.5);
+      const elevonL = new THREE.Mesh(eGeo, cMat); elevonL.position.set(-4.1, 0, -3.6); grp.add(elevonL);
+      const elevonR = new THREE.Mesh(eGeo, cMat); elevonR.position.set(4.1, 0, -3.6); grp.add(elevonR);
+
+      const cGeo = new THREE.BoxGeometry(1.6, 0.09, 0.8); cGeo.translate(0, 0, -0.4);
+      const canardL = new THREE.Mesh(cGeo, cMat); canardL.position.set(-2.0, 0.08, 2.5); grp.add(canardL);
+      const canardR = new THREE.Mesh(cGeo, cMat); canardR.position.set(2.0, 0.08, 2.5); grp.add(canardR);
+
+      const tGeo = new THREE.BoxGeometry(0.14, 2.1, 1.6);
+      const tL = new THREE.Mesh(tGeo, sMat); tL.position.set(-1.85, 1.05, -3.1); tL.rotation.z = -0.32; grp.add(tL);
+      const tR = new THREE.Mesh(tGeo, sMat); tR.position.set(1.85, 1.05, -3.1); tR.rotation.z = 0.32; grp.add(tR);
+
+      const rGeo = new THREE.BoxGeometry(0.12, 1.9, 0.9); rGeo.translate(0, 0, -0.45);
+      const rudderL = new THREE.Mesh(rGeo, cMat); rudderL.position.set(-1.85, 1.05, -3.9); rudderL.rotation.z = -0.32; grp.add(rudderL);
+      const rudderR = new THREE.Mesh(rGeo, cMat); rudderR.position.set(1.85, 1.05, -3.9); rudderR.rotation.z = 0.32; grp.add(rudderR);
+
+      return { grp, surfaces: { elevonL, elevonR, canardL, canardR, rudderL, rudderR } };
+    }
+
+    function evaluateKinematics(t) {
+      const pos = new THREE.Vector3(), rot = new THREE.Vector3();
+      let baseElevon = 0, baseRudder = 0, agileScore = 0.1;
+      if (state.maneuver === 'break') {
+        const w = 1.15;
+        pos.set(Math.sin(t * w) * 20, Math.cos(t * w * 0.7) * 7.5, -62 + Math.cos(t * w) * 14);
+        rot.set(Math.sin(t * w * 0.7) * 0.28, -Math.cos(t * w) * 0.55, -Math.cos(t * w) * 0.82);
+        baseElevon = Math.cos(t * w) * 0.24; baseRudder = -Math.sin(t * w) * 0.18; agileScore = 0.35;
+      } else if (state.maneuver === 'jink') {
+        const w = 2.8;
+        pos.set(Math.sin(t * w) * 7, Math.cos(t * w * 1.25) * 4, -58 + Math.sin(t * 0.8) * 7);
+        rot.set(Math.cos(t * w * 1.25) * 0.24, Math.sin(t * w * 0.5) * 0.28, Math.sin(t * w) * 0.42);
+        baseElevon = Math.sin(t * w) * 0.26; baseRudder = Math.cos(t * w) * 0.22; agileScore = 0.95;
+      } else if (state.maneuver === 'cobra') {
+        const c = (t * 0.75) % (Math.PI * 2), pitch = Math.max(0, Math.sin(c)) * 1.05;
+        pos.set(Math.sin(t * 0.45) * 6, pitch * 9 - 2, -58 + (pitch > 0.45 ? 7 : -2));
+        rot.set(-pitch, Math.sin(t * 0.35) * 0.08, Math.sin(t * 0.45) * 0.18);
+        baseElevon = -pitch * 0.36; baseRudder = Math.sin(t * 0.8) * 0.06; agileScore = pitch > 0.25 ? 0.9 : 0.2;
+      } else {
+        pos.set(Math.sin(t * 0.5) * 3, Math.cos(t * 0.4) * 2, -60);
+        rot.set(0, 0, Math.sin(t * 0.5) * 0.09);
+        baseElevon = 0.04 * Math.sin(t); baseRudder = 0.03 * Math.cos(t); agileScore = 0.05;
+      }
+      const flutterElevon = 0.025 * Math.sin(t * 17.0) + 0.014 * Math.cos(t * 31.0);
+      const flutterRudder = 0.020 * Math.sin(t * 21.0 + 0.7) + 0.011 * Math.cos(t * 27.0);
+      return { pos, rot, baseElevon, baseRudder, flutterElevon, flutterRudder, agileScore };
+    }
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function updatePhysics(dt) {
+      if (state.running) state.simTime += dt * state.timeScale;
+      const t = state.simTime;
+      const leadSec = (state.horizonMs / 1000.0) * 1.8;
+      const phys = evaluateKinematics(t);
+      const fut = evaluateKinematics(t + leadSec);
+      const degraded = state.obscurantActive && !state.qgiActive;
+
+      // Physical jet update
+      if (degraded) {
+        state.laggedPos.lerp(phys.pos, 0.08);
+        jetGroup.position.set(state.laggedPos.x + (Math.random() - 0.5) * 0.9, state.laggedPos.y + (Math.random() - 0.5) * 0.9, state.laggedPos.z + (Math.random() - 0.5) * 0.9);
+        jetGroup.rotation.set(phys.rot.x + (Math.random() - 0.5) * 0.06, phys.rot.y + (Math.random() - 0.5) * 0.06, phys.rot.z);
+        stealthMat.opacity = ctrlMat.opacity = 0.34; canopyMat.opacity = 0.25;
+      } else {
+        state.laggedPos.copy(phys.pos);
+        jetGroup.position.copy(phys.pos);
+        jetGroup.rotation.set(phys.rot.x, phys.rot.y, phys.rot.z);
+        stealthMat.opacity = ctrlMat.opacity = 1.0; canopyMat.opacity = 0.78;
+      }
+
+      const pEl = clamp(phys.baseElevon + phys.flutterElevon, -MAX_DEFLECT_RAD, MAX_DEFLECT_RAD);
+      const pRd = clamp(phys.baseRudder + phys.flutterRudder, -MAX_DEFLECT_RAD, MAX_DEFLECT_RAD);
+      physSurfaces.elevonL.rotation.x = pEl; physSurfaces.elevonR.rotation.x = -pEl;
+      physSurfaces.canardL.rotation.x = -pEl * 0.7; physSurfaces.canardR.rotation.x = pEl * 0.7;
+      physSurfaces.rudderL.rotation.y = physSurfaces.rudderR.rotation.y = pRd;
+
+      // Linear EKF Extrapolation (pos + vel*dt) lags curved reversals slightly
+      const prev = evaluateKinematics(t - 0.04);
+      const vel = new THREE.Vector3().subVectors(phys.pos, prev.pos).divideScalar(0.04);
+      const ekfPos = phys.pos.clone().addScaledVector(vel, leadSec * 0.92);
+      ekfMarker.position.copy(ekfPos);
+      ekfMarker.rotation.y = t * 1.4;
+      ekfMarker.visible = state.showEkf && !degraded;
+
+      // Auto-Gate blend α between EKF (0) and Surface-Cued MPPI (1)
+      let targetAlpha = 0;
+      if (state.predictorMode === 'cued') targetAlpha = 1.0;
+      else if (state.predictorMode === 'ekf') targetAlpha = 0.0;
+      else targetAlpha = clamp((phys.agileScore - 0.25) / 0.55, 0.0, 1.0);
+      state.gateAlpha += (targetAlpha - state.gateAlpha) * 0.12;
+
+      // Drift injected by surface-angle noise above 0.4° threshold
+      const surfDriftMag = Math.max(0, state.surfNoiseDeg - 0.15) * (state.horizonMs / 200.0) * 0.62;
+      const driftVec = new THREE.Vector3(
+        Math.sin(t * 7.3) * surfDriftMag * state.gateAlpha,
+        Math.cos(t * 6.1) * surfDriftMag * state.gateAlpha,
+        Math.sin(t * 5.2) * surfDriftMag * 0.4 * state.gateAlpha
+      );
+      const blendedGhostPos = new THREE.Vector3().lerpVectors(ekfPos, fut.pos, state.gateAlpha).add(driftVec);
+
+      ghostGroup.position.copy(blendedGhostPos);
+      ghostGroup.rotation.set(fut.rot.x, fut.rot.y, fut.rot.z);
+      ghostGroup.visible = !degraded;
+      splineRibbon.visible = !degraded;
+
+      // Clamped VEM bandpass control surfaces
+      const vemEl = clamp(fut.baseElevon + fut.flutterElevon * state.vemFactor, -MAX_DEFLECT_RAD, MAX_DEFLECT_RAD);
+      const vemRd = clamp(fut.baseRudder + fut.flutterRudder * state.vemFactor, -MAX_DEFLECT_RAD, MAX_DEFLECT_RAD);
+      ghostSurfaces.elevonL.rotation.x = vemEl; ghostSurfaces.elevonR.rotation.x = -vemEl;
+      ghostSurfaces.canardL.rotation.x = -vemEl * 0.7; ghostSurfaces.canardR.rotation.x = vemEl * 0.7;
+      ghostSurfaces.rudderL.rotation.y = ghostSurfaces.rudderR.rotation.y = vemRd;
+
+      // Dynamic 2σ Uncertainty Ellipsoid (expands with maneuver agility, horizon, and surface noise)
+      const coneWorldR = (1.6 + phys.agileScore * 2.4 + surfDriftMag * 1.4) * (state.horizonMs / 100.0) * (0.6 + state.boltzmannTemp * 0.4);
+      coneMesh.visible = state.showCone && !degraded;
+      coneMesh.scale.set(coneWorldR * 1.65, coneWorldR * 0.95, coneWorldR * 1.9);
+      coneMesh.material.color.setHex(phys.agileScore > 0.65 ? 0xffaa00 : 0x00f3ff);
+
+      // Update UI Gate & Cone readouts
+      const pct = Math.round(state.gateAlpha * 100);
+      document.getElementById('gate-weight-badge').textContent = `α=${state.gateAlpha.toFixed(2)}`;
+      document.getElementById('gate-status-label').textContent = `${pct}% Cued`;
+      document.getElementById('gate-blend-bar').style.width = `${Math.max(4, pct)}%`;
+      const activeBadge = document.getElementById('active-predictor-badge');
+      if (state.predictorMode === 'ekf') { activeBadge.textContent = 'MODE: SINGER EKF'; activeBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-amber-950/90 border border-amber-400 text-amber-200'; }
+      else if (state.predictorMode === 'cued') { activeBadge.textContent = 'MODE: SURFACE-CUED MPPI'; activeBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-cyan-950/90 border border-cyan-400 text-cyan-200'; }
+      else { activeBadge.textContent = `AUTO-GATE: ${pct > 55 ? 'SURFACE-CUED' : (pct > 20 ? 'BLENDING' : 'SINGER EKF')}`; activeBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-purple-950/90 border border-purple-400 text-purple-200'; }
+
+      // Anchored Splats
+      const posAttr = splatGeo.attributes.position.array;
+      const jit = 0.14 * state.boltzmannTemp * (1 + phys.agileScore * 0.45);
+      for (let i = 0; i < SPLAT_COUNT; i++) {
+        const ix = i * 3;
+        splatOffsets[ix] = splatOffsets[ix] * 0.86 + (Math.random() - 0.5) * jit;
+        splatOffsets[ix + 1] = splatOffsets[ix + 1] * 0.86 + (Math.random() - 0.5) * jit;
+        splatOffsets[ix + 2] = splatOffsets[ix + 2] * 0.86 + (Math.random() - 0.5) * jit;
+        posAttr[ix] = splatBasePositions[ix] + splatOffsets[ix];
+        posAttr[ix + 1] = splatBasePositions[ix + 1] + splatOffsets[ix + 1];
+        posAttr[ix + 2] = splatBasePositions[ix + 2] + splatOffsets[ix + 2];
+      }
+      splatGeo.attributes.position.needsUpdate = true;
+
+      // Spine Ribbon
+      const mid = new THREE.Vector3().addVectors(phys.pos, blendedGhostPos).multiplyScalar(0.5);
+      mid.y += (blendedGhostPos.y - phys.pos.y) * 0.15;
+      splineRibbon.geometry.dispose();
+      splineRibbon.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([phys.pos, mid, blendedGhostPos]), 16, 0.12, 6, false);
+
+      // MPPI Branch Fan
+      const T = state.boltzmannTemp, hScale = (state.horizonMs / 100.0) * 4.5 * (1 + phys.agileScore * 0.65);
+      const energies = []; let minE = Infinity;
+      for (let i = 0; i < BRANCH_COUNT; i++) {
+        const s = branchSeeds[i];
+        const e = (s.dx*s.dx + s.dy*s.dy + s.dz*s.dz) * 1.4 + 0.15 * (1 + Math.sin(t * 2.2 + s.phase));
+        energies.push(e); if (e < minE) minE = e;
+      }
+      let sumW = 0; const ws = energies.map((e) => { const w = Math.exp(-(e - minE) / T); sumW += w; return w; });
+      let sumW2 = 0, coneFt = 0;
+      for (let i = 0; i < BRANCH_COUNT; i++) {
+        const wn = ws[i] / sumW; sumW2 += wn * wn;
+        const s = branchSeeds[i];
+        coneFt += wn * Math.sqrt(s.dx*s.dx + s.dy*s.dy) * hScale * 4.2 + surfDriftMag * 3.1;
+        const line = branchLines[i];
+        line.visible = state.showFan && !degraded;
+        line.material.opacity = clamp(0.12 + wn * 3.5, 0.1, 0.8);
+        line.material.color.setHex(wn > 0.08 ? 0x00f3ff : 0xb84dff);
+        const arr = line.geometry.attributes.position.array;
+        for (let k = 0; k < 12; k++) {
+          const u = k / 11, base = evaluateKinematics(t + leadSec * u).pos, fan = u * u * hScale;
+          arr[k*3] = base.x + s.dx * fan; arr[k*3+1] = base.y + s.dy * fan; arr[k*3+2] = base.z + s.dz * fan * 0.5;
+        }
+        line.geometry.attributes.position.needsUpdate = true;
+      }
+      document.getElementById('mppi-spread').textContent = `${(coneFt / BRANCH_COUNT * 4.0 + surfDriftMag * 2.2).toFixed(1)} ft`;
+      document.getElementById('hud-cone-ft').textContent = (coneFt / BRANCH_COUNT * 4.0 + surfDriftMag * 2.2).toFixed(1);
+      document.getElementById('mppi-ess').textContent = `${(1 / sumW2).toFixed(1)} / ${BRANCH_COUNT}`;
+
+      // Clouds + Banner
+      cloudGroup.children.forEach((c) => { c.material.opacity = THREE.MathUtils.lerp(c.material.opacity, state.obscurantActive ? 0.82 : 0.0, 0.06); });
+      const banner = document.getElementById('obscurant-alert');
+      if (state.obscurantActive && state.qgiActive) {
+        banner.className = 'absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-2 shadow-lg backdrop-blur border bg-emerald-950/90 border-emerald-400 text-emerald-200';
+        document.getElementById('obscurant-alert-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+        document.getElementById('obscurant-alert-text').textContent = 'OBSCURANT ACTIVE // WDM-QGI PENETRATED';
+      } else if (degraded) {
+        banner.className = 'absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-2 shadow-lg backdrop-blur border bg-red-950/90 border-red-400 text-red-200';
+        document.getElementById('obscurant-alert-dot').className = 'w-2 h-2 rounded-full bg-red-400 animate-ping';
+        document.getElementById('obscurant-alert-text').textContent = 'OBSCURANT ACTIVE // 30ms EO/RADAR LAG';
+      } else { banner.classList.add('hidden'); }
+
+      // Camera
+      if (followJetForCam) {
+        const off = state.camPreset === 'wingtip' ? new THREE.Vector3(-4.2, 0.6, -3.5) : new THREE.Vector3(0, 0, 0);
+        off.applyEuler(ghostGroup.rotation);
+        camTarget.lerp(ghostGroup.position.clone().add(off), 0.14);
+      } else { camTarget.lerp(new THREE.Vector3(0, 0, -56), 0.08); }
+      camera.position.set(
+        camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+        camTarget.y + Math.sin(camPitch) * camDist,
+        camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      );
+      camera.lookAt(camTarget);
+
+      // Reticles
+      updateReticles(jetGroup.position, ekfPos, blendedGhostPos, degraded);
+
+      // Telemetry tapes
+      const knots = Math.round(740 + Math.sin(t * 0.5) * 24 - (state.maneuver === 'cobra' ? 85 : 0));
+      document.getElementById('hud-airspeed').textContent = knots;
+      document.getElementById('hud-mph').textContent = Math.round(knots * 1.15078);
+      document.getElementById('hud-altitude').textContent = Math.round(24800 + phys.pos.y * 55).toLocaleString();
+      document.getElementById('hud-mach').textContent = (knots / 661.47).toFixed(2);
+      document.getElementById('hud-gforce').textContent = `+${(3.1 + Math.abs(phys.rot.z) * 4.6).toFixed(1)}`;
+      const degEl = (vemEl * 180 / Math.PI).toFixed(1), degRd = (vemRd * 180 / Math.PI).toFixed(1);
+      document.getElementById('surface-readout').textContent = `${degRd}° / ${degEl}°`;
+      document.getElementById('deflection-status').textContent = `E ${degEl}° / R ${degRd}°`;
+    }
+
+    function project2D(v) {
+      const p = v.clone().project(camera), hw = container.clientWidth / 2, hh = container.clientHeight / 2;
+      return { x: p.x * hw + hw, y: -p.y * hh + hh, ok: p.z < 1 };
+    }
+
+    function updateReticles(physPos, ekfPos, futPos, degraded) {
+      const p2 = project2D(physPos), e2 = project2D(ekfPos), f2 = project2D(futPos);
+      const bP = document.getElementById('target-box-groundtruth');
+      const bE = document.getElementById('target-box-ekf');
+      const bF = document.getElementById('target-box-predictive');
+
+      if (p2.ok) { bP.style.display = 'flex'; bP.style.left = `${p2.x}px`; bP.style.top = `${p2.y}px`; document.getElementById('label-phys-reticle').textContent = degraded ? 'LAGGED EO' : 'PHYSICAL t+0'; }
+      else bP.style.display = 'none';
+
+      if (e2.ok && state.showEkf && !degraded) { bE.style.display = 'flex'; bE.style.left = `${e2.x}px`; bE.style.top = `${e2.y}px`; }
+      else bE.style.display = 'none';
+
+      if (f2.ok && !degraded) { bF.style.display = 'flex'; bF.style.left = `${f2.x}px`; bF.style.top = `${f2.y}px`; document.getElementById('label-fut-reticle').textContent = `${state.predictorMode === 'ekf' ? 'EKF' : (state.predictorMode === 'cued' ? 'CUED' : 'GATED')} t+${state.horizonMs}ms`; }
+      else bF.style.display = 'none';
+
+      const tBadge = document.getElementById('target-track-status');
+      if (degraded) { tBadge.textContent = 'DEGRADED [30ms LAG]'; tBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-red-950/90 border border-red-500 text-red-300 animate-pulse'; }
+      else if (!state.qgiActive) { tBadge.textContent = 'CLEAR-AIR EO'; tBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-amber-950/90 border border-amber-500 text-amber-300'; }
+      else { tBadge.textContent = 'WDM-QGI NOMINAL'; tBadge.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-gray-950/85 border border-cyan-500/40 text-cyan-300'; }
+    }
+
+    // Charts
+    function renderBenchTab() {
+      const data = BENCH_DATA[state.benchRegime];
+      const tbody = document.getElementById('bench-table-body');
+      tbody.innerHTML = data.map((r) => `
+        <div class="grid grid-cols-5 p-1.5 bg-gray-900/40 border-b border-gray-800/60">
+          <span class="truncate pr-1">${r.name}</span>
+          <span class="text-red-300 text-right">${r.ekf.toFixed(1)}f</span>
+          <span class="text-purple-300 text-right">${r.blind.toFixed(1)}f</span>
+          <span class="text-cyan-300 text-right font-bold">${r.cued.toFixed(1)}f</span>
+          <span class="text-emerald-300 text-right">${r.covE.toFixed(0)}/${r.covC.toFixed(0)}%</span>
+        </div>`).join('');
+
+      if (!benchChartInstance) {
+        benchChartInstance = new Chart(document.getElementById('benchChart').getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: data.map((r) => r.name.split(' ')[0]),
+            datasets: [
+              { label: 'Singer EKF', data: data.map((r) => r.ekf), backgroundColor: 'rgba(239,68,68,0.8)' },
+              { label: 'Blind MPPI', data: data.map((r) => r.blind), backgroundColor: 'rgba(168,85,247,0.8)' },
+              { label: 'Surface-Cued', data: data.map((r) => r.cued), backgroundColor: 'rgba(6,182,212,0.9)' }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#9ca3af', font: { family: 'monospace', size: 9 } } } },
+            scales: {
+              x: { ticks: { color: '#9ca3af', font: { family: 'monospace', size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+              y: { ticks: { color: '#9ca3af', font: { family: 'monospace', size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'RMS Error (ft)', color: '#6b7280', font: { size: 9 } } }
+            }
+          }
+        });
+      } else {
+        benchChartInstance.data.datasets[0].data = data.map((r) => r.ekf);
+        benchChartInstance.data.datasets[1].data = data.map((r) => r.blind);
+        benchChartInstance.data.datasets[2].data = data.map((r) => r.cued);
+        benchChartInstance.update();
+      }
+    }
+
+    function initLatencyChart() {
+      const m = computeLatencyMetrics();
+      latencyChartInstance = new Chart(document.getElementById('latencyChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Sensor+ToF', 'Estimate', 'Render', 'Lead', 'Bio OODA', 'Net Total'],
+          datasets: [
+            { label: 'Classical (ms)', data: [+m.clSensorMs.toFixed(1), +m.clFilterMs.toFixed(1), +m.clRenderMs.toFixed(1), 0, HUMAN_OODA_MS, +m.clNet.toFixed(1)], backgroundColor: 'rgba(239,68,68,0.75)' },
+            { label: 'CHRONOS (ms)', data: [+m.chSensorMs.toFixed(2), +m.chFilterMs.toFixed(2), +m.chRenderMs.toFixed(1), -m.chLeadMs, HUMAN_OODA_MS, +m.chNet.toFixed(1)], backgroundColor: 'rgba(0,243,255,0.85)' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#9ca3af', font: { family: 'monospace', size: 9 } } } },
+          scales: {
+            x: { ticks: { color: '#9ca3af', font: { family: 'monospace', size: 8 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { ticks: { color: '#9ca3af', font: { family: 'monospace', size: 8 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+    }
+
+    // High-DPI Pulse Canvas
+    const pulseCanvas = document.getElementById('pulseCanvas'), pulseCtx = pulseCanvas.getContext('2d');
+    const pulseHistory = new Array(180).fill(0.5); let pulsePhase = 0;
+    function resizePulseCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = pulseCanvas.clientWidth || 280, h = pulseCanvas.clientHeight || 64;
+      pulseCanvas.width = Math.round(w * dpr); pulseCanvas.height = Math.round(h * dpr);
+      pulseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function drawPulse() {
+      requestAnimationFrame(drawPulse);
+      const w = pulseCanvas.clientWidth || 280, h = pulseCanvas.clientHeight || 64;
+      pulsePhase += 0.08 + (state.pilotStress / 100) * 0.13;
+      const c = pulsePhase % (Math.PI * 2);
+      let v = 0.5;
+      if (c > 1.0 && c < 1.25) v = 0.42; else if (c > 1.8 && c < 1.98) v = 0.62;
+      else if (c >= 1.98 && c < 2.15) v = 0.12; else if (c >= 2.15 && c < 2.35) v = 0.82;
+      else if (c > 2.8 && c < 3.35) v = 0.36; else v = 0.5 + (Math.random() - 0.5) * 0.04;
+      pulseHistory.push(v); if (pulseHistory.length > 180) pulseHistory.shift();
+      pulseCtx.fillStyle = '#030712'; pulseCtx.fillRect(0, 0, w, h);
+      pulseCtx.strokeStyle = state.pilotStress > 80 ? '#ff3344' : (state.pilotStress > 50 ? '#ffaa00' : '#00ff88');
+      pulseCtx.lineWidth = 1.8; pulseCtx.beginPath();
+      for (let i = 0; i < pulseHistory.length; i++) { const px = (i / 179) * w, py = pulseHistory[i] * h; if (i === 0) pulseCtx.moveTo(px, py); else pulseCtx.lineTo(px, py); }
+      pulseCtx.stroke();
+    }
+
+    function applyCognitiveThrottle(val) {
+      state.pilotStress = val;
+      document.getElementById('stress-val-display').textContent = `${val}%`;
+      document.getElementById('pilot-hr-display').textContent = `${Math.round(68 + (val / 100) * 85)} BPM`;
+      const b = document.getElementById('pilot-state-badge'), mn = document.getElementById('throttle-mode-name'), md = document.getElementById('throttle-mode-desc');
+      const lt = document.getElementById('hud-tape-left'), rt = document.getElementById('hud-tape-right'), hud = document.getElementById('hud-flight-layer');
+      if (val < 50) { b.textContent = 'OPTIMAL'; b.className = 'text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold'; mn.textContent = 'STAGE 1 // FULL'; mn.className = 'font-bold text-cyan-300'; md.textContent = 'All peripheral tapes and overlays active.'; lt.style.opacity = rt.style.opacity = '1'; hud.classList.remove('hud-glow-red'); }
+      else if (val <= 80) { b.textContent = 'ELEVATED'; b.className = 'text-[9px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 font-bold'; mn.textContent = 'STAGE 2 // STREAMLINED'; mn.className = 'font-bold text-amber-300'; md.textContent = 'Peripheral tapes dimmed to preserve predictive focus.'; lt.style.opacity = rt.style.opacity = '0.45'; hud.classList.remove('hud-glow-red'); }
+      else { b.textContent = 'OVERLOAD'; b.className = 'text-[9px] px-1.5 py-0.5 rounded bg-red-950 text-red-300 border border-red-700 font-bold animate-pulse'; mn.textContent = 'STAGE 3 // COMBAT REFLEX'; mn.className = 'font-bold text-red-400'; md.textContent = 'HUD stripped to predictive reticle and tracking lock.'; lt.style.opacity = rt.style.opacity = '0.12'; hud.classList.add('hud-glow-red'); playBeep(960, 0.1, 'sawtooth', 0.04); }
+    }
+
+    function setCamPreset(preset) {
+      state.camPreset = preset;
+      const btns = { cockpit: document.getElementById('btn-cam-cockpit'), chase: document.getElementById('btn-cam-chase'), wingtip: document.getElementById('btn-cam-wingtip') };
+      Object.entries(btns).forEach(([k, b]) => { b.className = k === preset ? 'px-2 py-0.5 text-[10px] rounded bg-cyan-900/70 border border-cyan-500 text-cyan-200 font-bold text-left' : 'px-2 py-0.5 text-[10px] rounded bg-gray-900/80 border border-gray-700 text-gray-300 hover:text-cyan-300 text-left'; });
+      if (preset === 'cockpit') { followJetForCam = false; camYaw = 0; camPitch = 0.04; camDist = 78; }
+      else if (preset === 'chase') { followJetForCam = true; camYaw = 0.55; camPitch = 0.25; camDist = 24; }
+      else { followJetForCam = true; camYaw = -1.25; camPitch = 0.18; camDist = 9.5; }
+    }
+
+    function setupUI() {
+      document.getElementById('btn-audio-toggle').addEventListener('click', () => { state.audioEnabled = !state.audioEnabled; document.getElementById('audio-icon').textContent = state.audioEnabled ? '🔊' : '🔇'; if (state.audioEnabled) playBeep(880, 0.05); });
+      document.getElementById('btn-reset-cam').addEventListener('click', () => setCamPreset('cockpit'));
+      document.getElementById('btn-cam-cockpit').addEventListener('click', () => setCamPreset('cockpit'));
+      document.getElementById('btn-cam-chase').addEventListener('click', () => setCamPreset('chase'));
+      document.getElementById('btn-cam-wingtip').addEventListener('click', () => setCamPreset('wingtip'));
+
+      document.getElementById('chk-show-ekf').addEventListener('change', (e) => { state.showEkf = e.target.checked; });
+      document.getElementById('chk-show-fan').addEventListener('change', (e) => { state.showFan = e.target.checked; });
+      document.getElementById('chk-show-cone').addEventListener('change', (e) => { state.showCone = e.target.checked; });
+
+      const modal = document.getElementById('info-modal');
+      document.getElementById('btn-info-modal').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('btn-close-modal').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('btn-close-modal-bottom').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+      const mBtns = { break: document.getElementById('btn-maneuver-break'), jink: document.getElementById('btn-maneuver-jink'), cobra: document.getElementById('btn-maneuver-cobra'), straight: document.getElementById('btn-maneuver-straight') };
+      Object.entries(mBtns).forEach(([k, b]) => b.addEventListener('click', () => {
+        state.maneuver = k;
+        Object.entries(mBtns).forEach(([mk, mb]) => { mb.className = mk === k ? 'px-2 py-1 text-[10px] rounded font-semibold bg-cyan-900/70 border border-cyan-500 text-cyan-200' : 'px-2 py-1 text-[10px] rounded font-semibold bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300'; });
+        playBeep(760, 0.04);
+      }));
+
+      const modeBtns = { autogate: document.getElementById('btn-mode-autogate'), cued: document.getElementById('btn-mode-cued'), ekf: document.getElementById('btn-mode-ekf') };
+      Object.entries(modeBtns).forEach(([k, b]) => b.addEventListener('click', () => {
+        state.predictorMode = k;
+        document.getElementById('footer-mode').textContent = k === 'autogate' ? 'AUTO-GATE' : (k === 'cued' ? 'SURFACE-CUED' : 'SINGER EKF');
+        Object.entries(modeBtns).forEach(([mk, mb]) => { mb.className = mk === k ? 'px-1.5 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-400 font-bold' : 'px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700'; });
+        playBeep(780, 0.04);
+      }));
+
+      document.getElementById('btn-toggle-obscurant').addEventListener('click', () => {
+        state.obscurantActive = !state.obscurantActive;
+        document.getElementById('obscurant-status-dot').className = state.obscurantActive ? 'w-2 h-2 rounded-full bg-amber-400 animate-ping' : 'w-2 h-2 rounded-full bg-gray-500';
+        document.getElementById('obscurant-btn-text').textContent = state.obscurantActive ? 'Clear Cloud' : 'Inject Cloud';
+        updateLatencyUI();
+      });
+      document.getElementById('btn-toggle-qgi').addEventListener('click', () => {
+        state.qgiActive = !state.qgiActive;
+        document.getElementById('qgi-status-dot').className = state.qgiActive ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-red-500';
+        document.getElementById('qgi-btn-text').textContent = state.qgiActive ? 'WDM-QGI: ON' : 'WDM-QGI: OFF';
+        document.getElementById('btn-toggle-qgi').className = state.qgiActive ? 'px-2 py-1 text-[10px] rounded font-semibold bg-emerald-950/80 border border-emerald-500 text-emerald-300 flex items-center gap-1.5' : 'px-2 py-1 text-[10px] rounded font-semibold bg-red-950/80 border border-red-500 text-red-300 flex items-center gap-1.5';
+        updateLatencyUI();
+      });
+      document.getElementById('btn-sim-playpause').addEventListener('click', () => {
+        state.running = !state.running;
+        document.getElementById('sim-play-text').textContent = state.running ? 'PAUSE' : 'RESUME';
+        document.getElementById('btn-sim-playpause').className = state.running ? 'px-2.5 py-1 text-[10px] rounded font-bold bg-cyan-500 hover:bg-cyan-400 text-black' : 'px-2.5 py-1 text-[10px] rounded font-bold bg-amber-500 hover:bg-amber-400 text-black';
+      });
+
+      const hBtns = { 50: document.getElementById('btn-horizon-50'), 100: document.getElementById('btn-horizon-100'), 200: document.getElementById('btn-horizon-200') };
+      Object.entries(hBtns).forEach(([v, b]) => b.addEventListener('click', () => {
+        state.horizonMs = parseInt(v, 10);
+        Object.entries(hBtns).forEach(([hv, hb]) => { hb.className = parseInt(hv, 10) === state.horizonMs ? 'px-1.5 py-0.5 rounded bg-cyan-900/70 text-cyan-200 border border-cyan-500 font-bold' : 'px-1.5 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700'; });
+        updateLatencyUI();
+      }));
+
+      document.getElementById('range-slider').addEventListener('input', (e) => { state.rangeMi = parseFloat(e.target.value); updateLatencyUI(); });
+      document.getElementById('btn-speed-real').addEventListener('click', () => { state.timeScale = 1.0; document.getElementById('btn-speed-real').className = 'px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-600 text-cyan-300 font-bold'; document.getElementById('btn-speed-slow').className = 'px-1.5 py-0.5 rounded bg-gray-900 border border-gray-700 text-gray-400'; });
+      document.getElementById('btn-speed-slow').addEventListener('click', () => { state.timeScale = 0.25; document.getElementById('btn-speed-slow').className = 'px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-600 text-cyan-300 font-bold'; document.getElementById('btn-speed-real').className = 'px-1.5 py-0.5 rounded bg-gray-900 border border-gray-700 text-gray-400'; });
+
+      document.getElementById('surf-noise-slider').addEventListener('input', (e) => {
+        state.surfNoiseDeg = parseFloat(e.target.value);
+        const lbl = document.getElementById('surf-noise-val');
+        if (state.surfNoiseDeg <= 0.4) { lbl.textContent = `${state.surfNoiseDeg.toFixed(1)}° (MEETS SPEC)`; lbl.className = 'font-black text-emerald-400'; }
+        else { lbl.textContent = `${state.surfNoiseDeg.toFixed(1)}° (ABOVE 0.4° SPEC)`; lbl.className = 'font-black text-amber-300'; }
+      });
+      document.getElementById('temp-slider').addEventListener('input', (e) => { state.boltzmannTemp = parseFloat(e.target.value); document.getElementById('temp-val-display').textContent = state.boltzmannTemp.toFixed(2); });
+      document.getElementById('vem-slider').addEventListener('input', (e) => { state.vemFactor = parseFloat(e.target.value); document.getElementById('vem-val-display').textContent = `${state.vemFactor.toFixed(1)}x`; document.getElementById('vem-target-indicator').textContent = `VEM ${state.vemFactor.toFixed(1)}x (±25°)`; });
+
+      const sSlider = document.getElementById('stress-slider');
+      sSlider.addEventListener('input', (e) => applyCognitiveThrottle(parseInt(e.target.value, 10)));
+      document.getElementById('btn-stress-calm').addEventListener('click', () => { sSlider.value = 35; applyCognitiveThrottle(35); });
+      document.getElementById('btn-stress-combat').addEventListener('click', () => { sSlider.value = 68; applyCognitiveThrottle(68); });
+      document.getElementById('btn-stress-overload').addEventListener('click', () => { sSlider.value = 92; applyCognitiveThrottle(92); });
+
+      document.getElementById('btn-bench-nominal').addEventListener('click', () => {
+        state.benchRegime = 'nominal';
+        document.getElementById('btn-bench-nominal').className = 'flex-1 py-1 text-[10px] rounded bg-cyan-900/70 border border-cyan-500 text-cyan-200 font-bold';
+        document.getElementById('btn-bench-degraded').className = 'flex-1 py-1 text-[10px] rounded bg-gray-900 border border-gray-700 text-gray-400';
+        renderBenchTab();
+      });
+      document.getElementById('btn-bench-degraded').addEventListener('click', () => {
+        state.benchRegime = 'degraded';
+        document.getElementById('btn-bench-degraded').className = 'flex-1 py-1 text-[10px] rounded bg-red-950 border border-red-500 text-red-200 font-bold';
+        document.getElementById('btn-bench-nominal').className = 'flex-1 py-1 text-[10px] rounded bg-gray-900 border border-gray-700 text-gray-400';
+        renderBenchTab();
+      });
+
+      const tabs = {
+        pipeline: [document.getElementById('tab-btn-pipeline'), document.getElementById('tab-pane-pipeline')],
+        bench: [document.getElementById('tab-btn-bench'), document.getElementById('tab-pane-bench')],
+        ooda: [document.getElementById('tab-btn-ooda'), document.getElementById('tab-pane-ooda')],
+        biometric: [document.getElementById('tab-btn-biometric'), document.getElementById('tab-pane-biometric')],
+        brief: [document.getElementById('tab-btn-brief'), document.getElementById('tab-pane-brief')]
+      };
+      Object.entries(tabs).forEach(([name, [btn, pane]]) => btn.addEventListener('click', () => {
+        Object.values(tabs).forEach(([b, p]) => { b.className = 'px-2 py-2 text-[10px] font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-200 whitespace-nowrap'; p.classList.add('hidden'); });
+        btn.className = 'px-2 py-2 text-[10px] font-bold border-b-2 border-cyan-400 text-cyan-300 whitespace-nowrap'; pane.classList.remove('hidden');
+        if (name === 'bench') renderBenchTab();
+        if (name === 'ooda' && !latencyChartInstance) initLatencyChart();
+        if (name === 'biometric') resizePulseCanvas();
+        playBeep(720, 0.04);
+      }));
+    }
+
+    const clock = new THREE.Clock();
+    function animate() { requestAnimationFrame(animate); updatePhysics(Math.min(clock.getDelta(), 0.05)); renderer.render(scene, camera); }
+
+    window.onload = () => {
+      init3D(); setCamPreset('cockpit'); setupUI(); updateLatencyUI(); applyCognitiveThrottle(35); resizePulseCanvas(); drawPulse(); animate();
+    };
+  </script>
+</body>
+</html>
