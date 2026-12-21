@@ -47,6 +47,7 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | File | Description |
 | :--- | :--- |
 | `chronos_demo.html` | Self-contained Three.js interactive HUD (`v3.0`): live dual EKF vs. Surface-Cued overlays, Auto-Gate blend (α), `0.1°–4.0°` VEM angle-noise slider, dynamic `2σ` uncertainty cone, range Time-of-Flight slider (`0.5–20 mi`), and embedded benchmark tab. Open directly in any modern browser. |
+| `chronos_infographic.html` | Interactive visual overview of the CHRONOS architecture, doctrine, and benchmark findings. Open directly in any modern browser. |
 | `chronos_mppi_vs_ekf.py` | Iteration 1 benchmark comparing a 9-state Singer EKF against Blind Boltzmann MPPI (*K* = 192 rollouts) across four 850 mph maneuvers. |
 | `chronos_surface_cued_benchmark.py` | Iteration 2 benchmark adding leading control-surface deflection cues (τ = 120 ms airframe lag; `±1.5°` nominal / `±8.0°` degraded noise). |
 | `chronos_benchmark_results.png` | Iteration 1 RMS position error chart (`200 ms` horizon). |
