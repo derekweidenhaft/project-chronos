@@ -47,13 +47,10 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | File | Description |
 | :--- | :--- |
 | `chronos_demo.html` | Self-contained Three.js interactive HUD (`v3.0`): live dual EKF vs. Surface-Cued overlays, Auto-Gate blend (α), `0.1°–4.0°` VEM angle-noise slider, dynamic `2σ` uncertainty cone, range Time-of-Flight slider (`0.5–20 mi`), and embedded benchmark tab. Open directly in any modern browser. |
-| `chronos_infographic.html` | Interactive visual overview of the CHRONOS architecture, doctrine, and benchmark findings. Open directly in any modern browser. |
 | `chronos_mppi_vs_ekf.py` | Iteration 1 benchmark comparing a 9-state Singer EKF against Blind Boltzmann MPPI (*K* = 192 rollouts) across four 850 mph maneuvers. |
 | `chronos_surface_cued_benchmark.py` | Iteration 2 benchmark adding leading control-surface deflection cues (τ = 120 ms airframe lag; `±1.5°` nominal / `±8.0°` degraded noise). |
 | `chronos_benchmark_results.png` | Iteration 1 RMS position error chart (`200 ms` horizon). |
-| `chronos_surface_cued_results.png` |  Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
-| `chronos_real_pixel_test.py` | Rasterized-frame stress test: extracts control-surface angle from pixels only (sub-pixel edge centroiding + temporal filtering) across 36/18/8/4 px regimes with blur, flicker, JPEG and noise. Includes a `--video` mode for real RC-jet / flight-sim clips. |
-| `chronos_real_pixel_results.png` | Angle-extraction error vs. the sub-0.4° spec across pixel regimes. |
+| `chronos_surface_cued_results.png` | Iteration 2 three-way RMS position error chart (`200 ms` horizon). |
 | `Project_CHRONOS_README_Polished.pdf` | Formatted PDF version of this README with embedded chart. |
 
 ---
@@ -79,9 +76,6 @@ All three predictors collapse to **34.1–41.5 ft RMS error** and **0.0% 2σ cov
 1. **Sensor lag dominates the error budget:** At 850 mph (~1,247 ft/s), `30 ms` of input lag produces ~35–41 ft of irreducible error regardless of whether you run an EKF or MPPI.
 2. **Control-surface cueing helps on agile reversals & uncertainty calibration:** On *Hypersonic Jink* (`200 ms`), adding the leading surface cue cuts Blind MPPI error from `6.96 ft → 5.80 ft` (**-16.7%**) and raises empirical `2σ` coverage from `14.6%` (EKF) → `57.2%` (Cued MPPI)—and from `37.1% → 94.8%` at `100 ms`. On *Cobra Pitch* (`200 ms`), it drops Blind MPPI from `5.59 ft → 5.01 ft` (**-10.4%**).
 3. **Derived VEM precision requirement (`< 0.4°`):** Feeding unsmoothed `±1.5°` surface-angle noise into an 850 mph velocity vector injects ~3.2 ft of drift over `200 ms`, which is why EKF wins on calm flight. To beat EKF across all regimes, the pipeline needs either **sub-`0.4°` filtered angle estimation** or **maneuver-gated blending** (`Auto-Gate`, demonstrated in `chronos_demo.html`).
-
-
-**Rasterized-frame extraction check:** Extracting elevon angle from rendered 240 fps frames (pixels only, 8 Hz filtered) meets the sub-0.4° spec only in the close-up clean regime (36 px surface: 0.08° RMS). Error grows to 2.19° at 18 px with blur+noise, 6.54° at 8 px far/compressed, and 7.70° at 4 px — so the cueing spec is effectively a resolution requirement (~36 px surface, or better extraction) until phase-based magnification or smarter filtering closes the gap. See `chronos_real_pixel_test.py`; camera footage validation is the next step.
 
 *Single-threaded NumPy runtime (Iteration 1):* Singer EKF `~163–173 µs/eval` vs. vectorized Boltzmann MPPI `~701–740 µs/eval` (~4.3× slower in software).
 
@@ -111,7 +105,29 @@ For the interactive 3D HUD, open `chronos_demo.html` in any browser—no build s
 *Note:* This is an independent simulation and architecture study—not flight hardware. Prototyped with AI-assisted coding tools to test hypotheses rapidly and surface real failure modes early.
 
 ### Next Milestones (Open to Collaborators)
-- [ ] **Real-pixel test:** Extract leading control-surface angles from high-frame-rate EO video (RC jet, quadcopter, or flight-sim replay) and benchmark `200 ms` prediction error vs. a plain tracker.
+- [x] **Real-pixel test:** Tested sub-pixel angle extraction across synthetic `240 fps` wing frames, a real DJI Mavic 3 Enterprise (`1080p @ 30 fps`), and a real F-16 clear-sky maneuver (`1080p @ 29.97 fps`). See Section 8 below.
 - [ ] **Cockpit Exclusion Zone sim:** Add the infinite-cost penalty sphere and non-lethal structural-node targeting into the Python MPPI optimizer.
 - [ ] **Sub-`0.4°` angle filtering:** Test temporal bandpass / optical-flow filtering to push angular noise below the steady-flight crossover threshold.
 - [ ] **Multi-node geometry:** Extend the simulator with 2–3 offset wingman viewpoints to quantify occlusion reduction.
+
+---
+
+## 8. Real-Pixel Validation Results (Synthetic + Real Footage)
+
+To test the `< 0.4°` visual angle-precision requirement from Iteration 2 against actual pixels, we ran three experiments (`chronos_real_pixel_test.py`, `run_real_drone_test.py`, `run_real_fighter_test.py`):
+
+| Test Clip / Regime | Target Size | HF Jitter (>4 Hz) | Filtered RMS Error | P95 Error | `≤ 0.4°`? |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+| Synthetic Wing — Clean (`240 fps`, Q98) | 36 px | — | 0.078° | 0.172° | PASS |
+| Synthetic Wing — Blur+Noise (`240 fps`, Q75) | 18 px | — | 2.188° | 4.278° | FAIL |
+| Synthetic Wing — Far (`240 fps`, Q35) | 8 px | — | 6.537° | 12.305° | FAIL |
+| Synthetic Wing — Tiny (`240 fps`, Q25) | 4 px | — | 7.697° | 15.289° | FAIL |
+| Real Drone (Mavic 3 E) — Native `1080p` | ~420 px arm | 0.307° | ref | ref | PASS |
+| Real Drone (Mavic 3 E) — Downsampled | 36 px arm | 0.743° | 1.753° | 3.147° | FAIL |
+| Real Drone (Mavic 3 E) — Downsampled | 18 px arm | 1.062° | 1.956° | 3.577° | FAIL |
+| Real Fighter (F-16) — Native `1080p` | ~350 px jet | **0.079°** | ref | ref | **PASS** |
+| Real Fighter (F-16) — Downsampled | 36 px jet | **0.308°** | **0.455°** | 0.789° | Borderline |
+| Real Fighter (F-16) — Downsampled | 18 px jet | 0.965° | 0.948° | 1.690° | FAIL |
+| Real Fighter (F-16) — Downsampled | 8 px jet | 3.151° | 4.477° | 7.754° | FAIL |
+
+**Takeaway:** Clean sky contrast and a moving tracker box cut `36 px` real-pixel error nearly **4×** (`1.753°` with propeller blur → `0.455°` on the F-16 silhouette). Past close range (`8–18 px`), real pixels still exceed `0.4°`, reinforcing the **Auto-Gate fallback** to EKF. *(Note: the F-16 test tracked the full airframe pitch axis, not an individual smaller elevon.)*

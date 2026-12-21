@@ -1,0 +1,71 @@
+{
+  "video": "drone_sample_38986407.mp4",
+  "resolution": "1920x1080",
+  "fps": 30.0,
+  "frames_analyzed": 180,
+  "roi_xyxy": [
+    1090,
+    480,
+    1510,
+    680
+  ],
+  "reference_arm_angle_deg": 9.21812622347656,
+  "threshold_deg": 0.4,
+  "results": [
+    {
+      "tier": "Native 1080p (~420 px)",
+      "arm_px": 420,
+      "mean_angle_deg": 9.21812622347656,
+      "total_std_deg": 3.676243344423859,
+      "hf_jitter_rms_deg": 0.306765525844645,
+      "raw_rms_vs_ref_deg": 0.0,
+      "filt_rms_vs_ref_deg": 0.0,
+      "filt_p95_vs_ref_deg": 0.0,
+      "passes_04deg": true
+    },
+    {
+      "tier": "Close-Up (36 px)",
+      "arm_px": 36,
+      "mean_angle_deg": 7.617116552300336,
+      "total_std_deg": 4.152274346683654,
+      "hf_jitter_rms_deg": 0.7434262912686607,
+      "raw_rms_vs_ref_deg": 1.9257539367607404,
+      "filt_rms_vs_ref_deg": 1.7527490803892842,
+      "filt_p95_vs_ref_deg": 3.147270531233804,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Mid-Range (18 px)",
+      "arm_px": 18,
+      "mean_angle_deg": 8.677742982763366,
+      "total_std_deg": 3.924016740284009,
+      "hf_jitter_rms_deg": 1.062235836166604,
+      "raw_rms_vs_ref_deg": 2.2669520986022063,
+      "filt_rms_vs_ref_deg": 1.956498716452853,
+      "filt_p95_vs_ref_deg": 3.5771326272910047,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Far (8 px)",
+      "arm_px": 8,
+      "mean_angle_deg": 10.804205867083706,
+      "total_std_deg": 5.437963858488671,
+      "hf_jitter_rms_deg": 1.6373896605266636,
+      "raw_rms_vs_ref_deg": 6.523889599652965,
+      "filt_rms_vs_ref_deg": 6.210951864975915,
+      "filt_p95_vs_ref_deg": 12.259800178289389,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Tiny Distant (4 px)",
+      "arm_px": 4,
+      "mean_angle_deg": 0.0,
+      "total_std_deg": 0.0,
+      "hf_jitter_rms_deg": 3.552713678800501e-15,
+      "raw_rms_vs_ref_deg": 3.7259705595985726,
+      "filt_rms_vs_ref_deg": 3.7101569189201067,
+      "filt_p95_vs_ref_deg": 7.719680234889787,
+      "passes_04deg": false
+    }
+  ]
+}

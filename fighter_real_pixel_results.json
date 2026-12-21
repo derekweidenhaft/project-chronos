@@ -1,0 +1,60 @@
+{
+  "video": "fighter_maneuver_32336092.mp4",
+  "aircraft": "F-16 (SoloTurk airshow silhouette, clear blue sky)",
+  "resolution": "1080x1920",
+  "fps": 29.97,
+  "frames_analyzed": 181,
+  "frame_range": [
+    240,
+    420
+  ],
+  "native_hf_jitter_deg": 0.07896848885783846,
+  "threshold_deg": 0.4,
+  "results": [
+    {
+      "tier": "Native 1080p (~350 px)",
+      "target_px": 350,
+      "hf_jitter_rms_deg": 0.07896848885783846,
+      "raw_rms_vs_ref_deg": 0.0,
+      "filt_rms_vs_ref_deg": 0.0,
+      "filt_p95_vs_ref_deg": 0.0,
+      "passes_04deg": true
+    },
+    {
+      "tier": "Close-Up (36 px)",
+      "target_px": 36,
+      "hf_jitter_rms_deg": 0.3083700652207285,
+      "raw_rms_vs_ref_deg": 0.5566681987593428,
+      "filt_rms_vs_ref_deg": 0.45478824555048375,
+      "filt_p95_vs_ref_deg": 0.7892274350905765,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Mid-Range (18 px)",
+      "target_px": 18,
+      "hf_jitter_rms_deg": 0.965276248820789,
+      "raw_rms_vs_ref_deg": 1.392241656659138,
+      "filt_rms_vs_ref_deg": 0.9475026936591545,
+      "filt_p95_vs_ref_deg": 1.6898524732000848,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Far (8 px)",
+      "target_px": 8,
+      "hf_jitter_rms_deg": 3.151382872918461,
+      "raw_rms_vs_ref_deg": 5.6265505196370365,
+      "filt_rms_vs_ref_deg": 4.476613630110652,
+      "filt_p95_vs_ref_deg": 7.754027352720261,
+      "passes_04deg": false
+    },
+    {
+      "tier": "Tiny Distant (4 px)",
+      "target_px": 4,
+      "hf_jitter_rms_deg": 0.15617742765335,
+      "raw_rms_vs_ref_deg": 1.7265611643597023,
+      "filt_rms_vs_ref_deg": 1.7040893728922577,
+      "filt_p95_vs_ref_deg": 2.566008523050016,
+      "passes_04deg": false
+    }
+  ]
+}
