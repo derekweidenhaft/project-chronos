@@ -8,6 +8,22 @@ This repository contains an **interactive 3D concept demo** and **two reproducib
 
 ---
 
+## Start here — Ground Tier update (Dec 26, 2026)
+
+The newest work in this repo is the **Ground Tier**: a ground-station / beacon-drone version of CHRONOS that can be built and tested with existing cameras and compute, ahead of the airborne concept below.
+
+**Read first:** [`CHRONOS_GROUND_TIER_RESEARCH_BRIEF.md`](CHRONOS_GROUND_TIER_RESEARCH_BRIEF.md) — it consolidates the verified latency accounting, benchmark math, and real-pixel findings, and frames the feasible ground-based pivot.
+
+What the numbers so far actually show:
+
+- **Sensor lag dominates.** At 850 mph, 30 ms of input lag produces ~35–41 ft of irreducible error at a 200 ms horizon, whether the predictor is an EKF or MPPI. Cutting lag matters more than the choice of predictor.
+- **Surface cueing helps where it should.** On the Hypersonic Jink maneuver, adding a leading control-surface cue cut Blind MPPI error from 6.96 ft to 5.80 ft and raised 2σ coverage from 14.6% (EKF) to 57.2%.
+- **The precision bar is derived, not assumed.** Beating the EKF in calm flight too requires either sub-0.4° filtered angle estimation or maneuver-gated blending. On real F-16 footage, 36 px extraction came in at 0.455° — borderline against that bar, not yet under it.
+
+The airborne architecture, doctrine, and platform sections below are the longer-horizon concept this ground work is meant to de-risk. This is an independent simulation and architecture study, not flight hardware.
+
+---
+
 ## 1. Core Technical Architecture (3-Layer Stack)
 
 - **Layer 1 — Input (WDM Quantum Ghost Imaging):** Integrates Wavelength-Division Multiplexing (WDM) with entangled photon pairs, targeting 10 ns exposure times (up to 100 Mfps) to bypass obscurants and deliver noise-resistant ground-truth telemetry.
