@@ -54,6 +54,11 @@ To solve single-view occlusion (where a solo fighter cannot see hidden rear cont
 | `Project_CHRONOS_README_Polished.pdf` | Formatted PDF version of this README with embedded chart. |
 | `chronos_f16_tracker_demo.mp4` | 6-second overlay video of the F-16 axis tracker: native 1080p vs. 36 px filtered angle, live delta error, and PASS / AUTO-GATE state against the 0.4° threshold. |
 | `chronos_ghost_demo.mp4` | GHOST v2 overlay on real F-16 footage: heading-locked, pan-compensated t+200 ms predicted silhouette ("ghost") ahead of the live jet, with surface-cue marker, nose-axis/turn-rate readout, and camera-pan rejection state. |
+| `CHRONOS_GROUND_TIER_RESEARCH_BRIEF.md` | Ground Tier research baseline: consolidates verified latency accounting, benchmark math, and real-pixel findings, and frames the feasible ground-station/beacon-drone pivot ahead of the airborne concept. |
+| `chronos_predictive_ghost_overlay.py` / `chronos_predictive_ghost_v2.py` | GHOST predictive overlay renderers (v1/v2): heading-locked t+200 ms predicted silhouette, surface-cue marker, and camera-pan compensation on real footage. |
+| `render_fighter_overlay_video.py` / `render_f22_cockpit_overlay.py` | Overlay video renderers for the F-16 tracker demo and F-22 cockpit view. |
+| `chronos_cloud_obscuration_overlay.py` | Cloud/obscuration overlay renderer for degraded-visibility tracking tests. |
+| `MUSE_HANDOFF_REAL_PIXEL_TEST.md` | Real-pixel test handoff notes: verified numbers, caveats, and follow-up material. |
 
 ---
 
